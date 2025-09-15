@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # ตั้งค่า environment variables สำหรับแอปของคุณ
-export SEVEN_ELEVEN_API_URL="http://localhost:8000"
-export INGESTION_S3_BUCKET="data-ingestion-for-my-pookie-bear-sponsered-by-tsover.com"
+export SEVEN_ELEVEN_API_URL="EC2 IPv4 or DNS with port 8000"
+export INGESTION_S3_BUCKET="<Bucket>"
 
 # ชื่อ secret ที่ต้องการสร้าง
 SECRET_NAME="my-ingestion-secret"
