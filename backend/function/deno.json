@@ -1,0 +1,11 @@
+{
+	"tasks": {
+		"dev": "deno run --watch --allow-env --env-file=../.env --allow-read --allow-net --allow-sys main.ts",
+		"test": "deno test --allow-net --allow-env --env-file=../.env",
+		"prod": "deno run --allow-env --allow-read --allow-net --allow-sys main.ts"
+	},
+	"imports": {
+		"@std/assert": "jsr:@std/assert@1",
+		"@shared/": "../shared/"
+	}
+}
