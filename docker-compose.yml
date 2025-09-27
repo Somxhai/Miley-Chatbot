@@ -67,6 +67,30 @@ services:
             - etcd
             - minio
 
+    embeddings:
+        container_name: hf-embeddings
+        image: ghcr.io/huggingface/text-embeddings-inference:cpu-latest
+        # Pin if you want: :cpu-1.5.0 (example)
+        environment:
+            - MODEL_ID=intfloat/multilingual-e5-small
+            # Tune concurrency for your CPU cores (safe defaults):
+            - MAX_CONCURRENT_REQUESTS=8
+            - OMP_NUM_THREADS=4
+            - UVICORN_NUM_WORKERS=1
+            # Optional: prevent long inputs from blowing memory
+            - MAX_INPUT_LENGTH=512
+        ports:
+            - "8080:80"
+        volumes:
+            # Cache model weights so restarts are instant
+            - hf_cache:/data
+        healthcheck:
+            test: ["CMD", "curl", "-sf", "http://localhost/health"] # TEI exposes /health
+            interval: 30s
+            timeout: 10s
+            retries: 3
+        restart: unless-stopped
+
     rasa:
         image: rasa/rasa:3.6.21-full
         container_name: rasa
@@ -88,6 +112,7 @@ services:
             - MILVUS_HOST=standalone
             - MILVUS_PORT=19530
             - RASA_URL=http://rasa:5005
+            - EMBEDDINGS_URL=http://embeddings
         ports:
             - "8000:8000"
         depends_on:
@@ -103,3 +128,4 @@ volumes:
     etcd_data:
     minio_data:
     milvus_data:
+    hf_cache:
