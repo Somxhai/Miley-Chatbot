@@ -1,10 +1,11 @@
 {
-  "tasks": {
-    "dev": "deno run --watch main.ts"
-  },
-  "imports": {
-    "@aws-sdk/client-secrets-manager": "npm:@aws-sdk/client-secrets-manager@^3.888.0",
-    "@std/assert": "jsr:@std/assert@1",
-    "zod": "npm:zod@^4.1.8"
-  }
+	"tasks": {
+		"dev": "deno run --watch main.ts"
+	},
+	"imports": {
+		"@aws-sdk/client-secrets-manager": "npm:@aws-sdk/client-secrets-manager@^3.888.0",
+		"@aws-sdk/client-sqs": "npm:@aws-sdk/client-sqs@^3.891.0",
+		"@std/assert": "jsr:@std/assert@1",
+		"zod": "npm:zod@^4.1.8"
+	}
 }

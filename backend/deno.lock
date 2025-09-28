@@ -4,6 +4,7 @@
     "jsr:@std/assert@1": "1.0.14",
     "jsr:@std/internal@^1.0.10": "1.0.10",
     "npm:@aws-sdk/client-secrets-manager@^3.888.0": "3.888.0",
+    "npm:@aws-sdk/client-sqs@^3.891.0": "3.891.0",
     "npm:zod@^4.1.8": "4.1.8"
   },
   "jsr": {
@@ -57,45 +58,91 @@
       "dependencies": [
         "@aws-crypto/sha256-browser",
         "@aws-crypto/sha256-js",
-        "@aws-sdk/core",
-        "@aws-sdk/credential-provider-node",
-        "@aws-sdk/middleware-host-header",
-        "@aws-sdk/middleware-logger",
-        "@aws-sdk/middleware-recursion-detection",
-        "@aws-sdk/middleware-user-agent",
-        "@aws-sdk/region-config-resolver",
+        "@aws-sdk/core@3.888.0",
+        "@aws-sdk/credential-provider-node@3.888.0",
+        "@aws-sdk/middleware-host-header@3.887.0",
+        "@aws-sdk/middleware-logger@3.887.0",
+        "@aws-sdk/middleware-recursion-detection@3.887.0",
+        "@aws-sdk/middleware-user-agent@3.888.0",
+        "@aws-sdk/region-config-resolver@3.887.0",
         "@aws-sdk/types",
-        "@aws-sdk/util-endpoints",
+        "@aws-sdk/util-endpoints@3.887.0",
         "@aws-sdk/util-user-agent-browser",
-        "@aws-sdk/util-user-agent-node",
-        "@smithy/config-resolver",
+        "@aws-sdk/util-user-agent-node@3.888.0",
+        "@smithy/config-resolver@4.2.1",
         "@smithy/core",
         "@smithy/fetch-http-handler",
         "@smithy/hash-node",
         "@smithy/invalid-dependency",
         "@smithy/middleware-content-length",
-        "@smithy/middleware-endpoint",
-        "@smithy/middleware-retry",
+        "@smithy/middleware-endpoint@4.2.1",
+        "@smithy/middleware-retry@4.2.1",
         "@smithy/middleware-serde",
         "@smithy/middleware-stack",
-        "@smithy/node-config-provider",
+        "@smithy/node-config-provider@4.2.1",
         "@smithy/node-http-handler",
         "@smithy/protocol-http",
-        "@smithy/smithy-client",
+        "@smithy/smithy-client@4.6.1",
         "@smithy/types",
         "@smithy/url-parser",
         "@smithy/util-base64",
         "@smithy/util-body-length-browser",
         "@smithy/util-body-length-node",
-        "@smithy/util-defaults-mode-browser",
-        "@smithy/util-defaults-mode-node",
-        "@smithy/util-endpoints",
+        "@smithy/util-defaults-mode-browser@4.1.1",
+        "@smithy/util-defaults-mode-node@4.1.1",
+        "@smithy/util-endpoints@3.1.1",
         "@smithy/util-middleware",
-        "@smithy/util-retry",
+        "@smithy/util-retry@4.1.1",
         "@smithy/util-utf8@4.1.0",
         "@types/uuid",
         "tslib",
         "uuid"
+      ]
+    },
+    "@aws-sdk/client-sqs@3.891.0": {
+      "integrity": "sha512-+c/A8Rqa2pTMR4ZljJ8GRWJc9kI0oBQCRelPDLkDLamGEH8EKJksIaDTw15TvJr+Mg6FZrnIRyDWhSRX57RyYQ==",
+      "dependencies": [
+        "@aws-crypto/sha256-browser",
+        "@aws-crypto/sha256-js",
+        "@aws-sdk/core@3.890.0",
+        "@aws-sdk/credential-provider-node@3.891.0",
+        "@aws-sdk/middleware-host-header@3.891.0",
+        "@aws-sdk/middleware-logger@3.891.0",
+        "@aws-sdk/middleware-recursion-detection@3.891.0",
+        "@aws-sdk/middleware-sdk-sqs",
+        "@aws-sdk/middleware-user-agent@3.891.0",
+        "@aws-sdk/region-config-resolver@3.890.0",
+        "@aws-sdk/types",
+        "@aws-sdk/util-endpoints@3.891.0",
+        "@aws-sdk/util-user-agent-browser",
+        "@aws-sdk/util-user-agent-node@3.891.0",
+        "@smithy/config-resolver@4.2.2",
+        "@smithy/core",
+        "@smithy/fetch-http-handler",
+        "@smithy/hash-node",
+        "@smithy/invalid-dependency",
+        "@smithy/md5-js",
+        "@smithy/middleware-content-length",
+        "@smithy/middleware-endpoint@4.2.2",
+        "@smithy/middleware-retry@4.2.3",
+        "@smithy/middleware-serde",
+        "@smithy/middleware-stack",
+        "@smithy/node-config-provider@4.2.2",
+        "@smithy/node-http-handler",
+        "@smithy/protocol-http",
+        "@smithy/smithy-client@4.6.2",
+        "@smithy/types",
+        "@smithy/url-parser",
+        "@smithy/util-base64",
+        "@smithy/util-body-length-browser",
+        "@smithy/util-body-length-node",
+        "@smithy/util-defaults-mode-browser@4.1.2",
+        "@smithy/util-defaults-mode-node@4.1.2",
+        "@smithy/util-endpoints@3.1.2",
+        "@smithy/util-middleware",
+        "@smithy/util-retry@4.1.2",
+        "@smithy/util-utf8@4.1.0",
+        "tslib"
       ]
     },
     "@aws-sdk/client-sso@3.888.0": {
@@ -103,40 +150,83 @@
       "dependencies": [
         "@aws-crypto/sha256-browser",
         "@aws-crypto/sha256-js",
-        "@aws-sdk/core",
-        "@aws-sdk/middleware-host-header",
-        "@aws-sdk/middleware-logger",
-        "@aws-sdk/middleware-recursion-detection",
-        "@aws-sdk/middleware-user-agent",
-        "@aws-sdk/region-config-resolver",
+        "@aws-sdk/core@3.888.0",
+        "@aws-sdk/middleware-host-header@3.887.0",
+        "@aws-sdk/middleware-logger@3.887.0",
+        "@aws-sdk/middleware-recursion-detection@3.887.0",
+        "@aws-sdk/middleware-user-agent@3.888.0",
+        "@aws-sdk/region-config-resolver@3.887.0",
         "@aws-sdk/types",
-        "@aws-sdk/util-endpoints",
+        "@aws-sdk/util-endpoints@3.887.0",
         "@aws-sdk/util-user-agent-browser",
-        "@aws-sdk/util-user-agent-node",
-        "@smithy/config-resolver",
+        "@aws-sdk/util-user-agent-node@3.888.0",
+        "@smithy/config-resolver@4.2.1",
         "@smithy/core",
         "@smithy/fetch-http-handler",
         "@smithy/hash-node",
         "@smithy/invalid-dependency",
         "@smithy/middleware-content-length",
-        "@smithy/middleware-endpoint",
-        "@smithy/middleware-retry",
+        "@smithy/middleware-endpoint@4.2.1",
+        "@smithy/middleware-retry@4.2.1",
         "@smithy/middleware-serde",
         "@smithy/middleware-stack",
-        "@smithy/node-config-provider",
+        "@smithy/node-config-provider@4.2.1",
         "@smithy/node-http-handler",
         "@smithy/protocol-http",
-        "@smithy/smithy-client",
+        "@smithy/smithy-client@4.6.1",
         "@smithy/types",
         "@smithy/url-parser",
         "@smithy/util-base64",
         "@smithy/util-body-length-browser",
         "@smithy/util-body-length-node",
-        "@smithy/util-defaults-mode-browser",
-        "@smithy/util-defaults-mode-node",
-        "@smithy/util-endpoints",
+        "@smithy/util-defaults-mode-browser@4.1.1",
+        "@smithy/util-defaults-mode-node@4.1.1",
+        "@smithy/util-endpoints@3.1.1",
         "@smithy/util-middleware",
-        "@smithy/util-retry",
+        "@smithy/util-retry@4.1.1",
+        "@smithy/util-utf8@4.1.0",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/client-sso@3.891.0": {
+      "integrity": "sha512-QMDaD9GhJe7l0KQp3Tt7dzqFCz/H2XuyNjQgvi10nM1MfI1RagmLtmEhZveQxMPhZ/AtohLSK0Tisp/I5tR8RQ==",
+      "dependencies": [
+        "@aws-crypto/sha256-browser",
+        "@aws-crypto/sha256-js",
+        "@aws-sdk/core@3.890.0",
+        "@aws-sdk/middleware-host-header@3.891.0",
+        "@aws-sdk/middleware-logger@3.891.0",
+        "@aws-sdk/middleware-recursion-detection@3.891.0",
+        "@aws-sdk/middleware-user-agent@3.891.0",
+        "@aws-sdk/region-config-resolver@3.890.0",
+        "@aws-sdk/types",
+        "@aws-sdk/util-endpoints@3.891.0",
+        "@aws-sdk/util-user-agent-browser",
+        "@aws-sdk/util-user-agent-node@3.891.0",
+        "@smithy/config-resolver@4.2.2",
+        "@smithy/core",
+        "@smithy/fetch-http-handler",
+        "@smithy/hash-node",
+        "@smithy/invalid-dependency",
+        "@smithy/middleware-content-length",
+        "@smithy/middleware-endpoint@4.2.2",
+        "@smithy/middleware-retry@4.2.3",
+        "@smithy/middleware-serde",
+        "@smithy/middleware-stack",
+        "@smithy/node-config-provider@4.2.2",
+        "@smithy/node-http-handler",
+        "@smithy/protocol-http",
+        "@smithy/smithy-client@4.6.2",
+        "@smithy/types",
+        "@smithy/url-parser",
+        "@smithy/util-base64",
+        "@smithy/util-body-length-browser",
+        "@smithy/util-body-length-node",
+        "@smithy/util-defaults-mode-browser@4.1.2",
+        "@smithy/util-defaults-mode-node@4.1.2",
+        "@smithy/util-endpoints@3.1.2",
+        "@smithy/util-middleware",
+        "@smithy/util-retry@4.1.2",
         "@smithy/util-utf8@4.1.0",
         "tslib"
       ]
@@ -147,11 +237,31 @@
         "@aws-sdk/types",
         "@aws-sdk/xml-builder",
         "@smithy/core",
-        "@smithy/node-config-provider",
+        "@smithy/node-config-provider@4.2.1",
         "@smithy/property-provider",
         "@smithy/protocol-http",
         "@smithy/signature-v4",
-        "@smithy/smithy-client",
+        "@smithy/smithy-client@4.6.1",
+        "@smithy/types",
+        "@smithy/util-base64",
+        "@smithy/util-body-length-browser",
+        "@smithy/util-middleware",
+        "@smithy/util-utf8@4.1.0",
+        "fast-xml-parser",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/core@3.890.0": {
+      "integrity": "sha512-CT+yjhytHdyKvV3Nh/fqBjnZ8+UiQZVz4NMm4LrPATgVSOdfygXHqrWxrPTVgiBtuJWkotg06DF7+pTd5ekLBw==",
+      "dependencies": [
+        "@aws-sdk/types",
+        "@aws-sdk/xml-builder",
+        "@smithy/core",
+        "@smithy/node-config-provider@4.2.2",
+        "@smithy/property-provider",
+        "@smithy/protocol-http",
+        "@smithy/signature-v4",
+        "@smithy/smithy-client@4.6.2",
         "@smithy/types",
         "@smithy/util-base64",
         "@smithy/util-body-length-browser",
@@ -164,7 +274,17 @@
     "@aws-sdk/credential-provider-env@3.888.0": {
       "integrity": "sha512-shPi4AhUKbIk7LugJWvNpeZA8va7e5bOHAEKo89S0Ac8WDZt2OaNzbh/b9l0iSL2eEyte8UgIsYGcFxOwIF1VA==",
       "dependencies": [
-        "@aws-sdk/core",
+        "@aws-sdk/core@3.888.0",
+        "@aws-sdk/types",
+        "@smithy/property-provider",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/credential-provider-env@3.890.0": {
+      "integrity": "sha512-BtsUa2y0Rs8phmB2ScZ5RuPqZVmxJJXjGfeiXctmLFTxTwoayIK1DdNzOWx6SRMPVc3s2RBGN4vO7T1TwN+ajA==",
+      "dependencies": [
+        "@aws-sdk/core@3.890.0",
         "@aws-sdk/types",
         "@smithy/property-provider",
         "@smithy/types",
@@ -174,13 +294,28 @@
     "@aws-sdk/credential-provider-http@3.888.0": {
       "integrity": "sha512-Jvuk6nul0lE7o5qlQutcqlySBHLXOyoPtiwE6zyKbGc7RVl0//h39Lab7zMeY2drMn8xAnIopL4606Fd8JI/Hw==",
       "dependencies": [
-        "@aws-sdk/core",
+        "@aws-sdk/core@3.888.0",
         "@aws-sdk/types",
         "@smithy/fetch-http-handler",
         "@smithy/node-http-handler",
         "@smithy/property-provider",
         "@smithy/protocol-http",
-        "@smithy/smithy-client",
+        "@smithy/smithy-client@4.6.1",
+        "@smithy/types",
+        "@smithy/util-stream",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/credential-provider-http@3.890.0": {
+      "integrity": "sha512-0sru3LVwsuGYyzbD90EC/d5HnCZ9PL4O9BA2LYT6b9XceC005Oj86uzE47LXb+mDhTAt3T6ZO0+ZcVQe0DDi8w==",
+      "dependencies": [
+        "@aws-sdk/core@3.890.0",
+        "@aws-sdk/types",
+        "@smithy/fetch-http-handler",
+        "@smithy/node-http-handler",
+        "@smithy/property-provider",
+        "@smithy/protocol-http",
+        "@smithy/smithy-client@4.6.2",
         "@smithy/types",
         "@smithy/util-stream",
         "tslib"
@@ -189,17 +324,35 @@
     "@aws-sdk/credential-provider-ini@3.888.0": {
       "integrity": "sha512-M82ItvS5yq+tO6ZOV1ruaVs2xOne+v8HW85GFCXnz8pecrzYdgxh6IsVqEbbWruryG/mUGkWMbkBZoEsy4MgyA==",
       "dependencies": [
-        "@aws-sdk/core",
-        "@aws-sdk/credential-provider-env",
-        "@aws-sdk/credential-provider-http",
-        "@aws-sdk/credential-provider-process",
-        "@aws-sdk/credential-provider-sso",
-        "@aws-sdk/credential-provider-web-identity",
-        "@aws-sdk/nested-clients",
+        "@aws-sdk/core@3.888.0",
+        "@aws-sdk/credential-provider-env@3.888.0",
+        "@aws-sdk/credential-provider-http@3.888.0",
+        "@aws-sdk/credential-provider-process@3.888.0",
+        "@aws-sdk/credential-provider-sso@3.888.0",
+        "@aws-sdk/credential-provider-web-identity@3.888.0",
+        "@aws-sdk/nested-clients@3.888.0",
         "@aws-sdk/types",
-        "@smithy/credential-provider-imds",
+        "@smithy/credential-provider-imds@4.1.1",
         "@smithy/property-provider",
-        "@smithy/shared-ini-file-loader",
+        "@smithy/shared-ini-file-loader@4.1.1",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/credential-provider-ini@3.891.0": {
+      "integrity": "sha512-9LOfm97oy2d2frwCQjl53XLkoEYG6/rsNM3Y6n8UtRU3bzGAEjixdIuv3b6Z/Mk/QLeikcQEJ9FMC02DuQh2Yw==",
+      "dependencies": [
+        "@aws-sdk/core@3.890.0",
+        "@aws-sdk/credential-provider-env@3.890.0",
+        "@aws-sdk/credential-provider-http@3.890.0",
+        "@aws-sdk/credential-provider-process@3.890.0",
+        "@aws-sdk/credential-provider-sso@3.891.0",
+        "@aws-sdk/credential-provider-web-identity@3.891.0",
+        "@aws-sdk/nested-clients@3.891.0",
+        "@aws-sdk/types",
+        "@smithy/credential-provider-imds@4.1.2",
+        "@smithy/property-provider",
+        "@smithy/shared-ini-file-loader@4.2.0",
         "@smithy/types",
         "tslib"
       ]
@@ -207,16 +360,33 @@
     "@aws-sdk/credential-provider-node@3.888.0": {
       "integrity": "sha512-KCrQh1dCDC8Y+Ap3SZa6S81kHk+p+yAaOQ5jC3dak4zhHW3RCrsGR/jYdemTOgbEGcA6ye51UbhWfrrlMmeJSA==",
       "dependencies": [
-        "@aws-sdk/credential-provider-env",
-        "@aws-sdk/credential-provider-http",
-        "@aws-sdk/credential-provider-ini",
-        "@aws-sdk/credential-provider-process",
-        "@aws-sdk/credential-provider-sso",
-        "@aws-sdk/credential-provider-web-identity",
+        "@aws-sdk/credential-provider-env@3.888.0",
+        "@aws-sdk/credential-provider-http@3.888.0",
+        "@aws-sdk/credential-provider-ini@3.888.0",
+        "@aws-sdk/credential-provider-process@3.888.0",
+        "@aws-sdk/credential-provider-sso@3.888.0",
+        "@aws-sdk/credential-provider-web-identity@3.888.0",
         "@aws-sdk/types",
-        "@smithy/credential-provider-imds",
+        "@smithy/credential-provider-imds@4.1.1",
         "@smithy/property-provider",
-        "@smithy/shared-ini-file-loader",
+        "@smithy/shared-ini-file-loader@4.1.1",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/credential-provider-node@3.891.0": {
+      "integrity": "sha512-IjGvQJhpCN512xlT1DFGaPeE1q0YEm/X62w7wHsRpBindW//M+heSulJzP4KPkoJvmJNVu1NxN26/p4uH+M8TQ==",
+      "dependencies": [
+        "@aws-sdk/credential-provider-env@3.890.0",
+        "@aws-sdk/credential-provider-http@3.890.0",
+        "@aws-sdk/credential-provider-ini@3.891.0",
+        "@aws-sdk/credential-provider-process@3.890.0",
+        "@aws-sdk/credential-provider-sso@3.891.0",
+        "@aws-sdk/credential-provider-web-identity@3.891.0",
+        "@aws-sdk/types",
+        "@smithy/credential-provider-imds@4.1.2",
+        "@smithy/property-provider",
+        "@smithy/shared-ini-file-loader@4.2.0",
         "@smithy/types",
         "tslib"
       ]
@@ -224,10 +394,21 @@
     "@aws-sdk/credential-provider-process@3.888.0": {
       "integrity": "sha512-+aX6piSukPQ8DUS4JAH344GePg8/+Q1t0+kvSHAZHhYvtQ/1Zek3ySOJWH2TuzTPCafY4nmWLcQcqvU1w9+4Lw==",
       "dependencies": [
-        "@aws-sdk/core",
+        "@aws-sdk/core@3.888.0",
         "@aws-sdk/types",
         "@smithy/property-provider",
-        "@smithy/shared-ini-file-loader",
+        "@smithy/shared-ini-file-loader@4.1.1",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/credential-provider-process@3.890.0": {
+      "integrity": "sha512-dWZ54TI1Q+UerF5YOqGiCzY+x2YfHsSQvkyM3T4QDNTJpb/zjiVv327VbSOULOlI7gHKWY/G3tMz0D9nWI7YbA==",
+      "dependencies": [
+        "@aws-sdk/core@3.890.0",
+        "@aws-sdk/types",
+        "@smithy/property-provider",
+        "@smithy/shared-ini-file-loader@4.2.0",
         "@smithy/types",
         "tslib"
       ]
@@ -235,12 +416,25 @@
     "@aws-sdk/credential-provider-sso@3.888.0": {
       "integrity": "sha512-b1ZJji7LJ6E/j1PhFTyvp51in2iCOQ3VP6mj5H6f5OUnqn7efm41iNMoinKr87n0IKZw7qput5ggXVxEdPhouA==",
       "dependencies": [
-        "@aws-sdk/client-sso",
-        "@aws-sdk/core",
-        "@aws-sdk/token-providers",
+        "@aws-sdk/client-sso@3.888.0",
+        "@aws-sdk/core@3.888.0",
+        "@aws-sdk/token-providers@3.888.0",
         "@aws-sdk/types",
         "@smithy/property-provider",
-        "@smithy/shared-ini-file-loader",
+        "@smithy/shared-ini-file-loader@4.1.1",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/credential-provider-sso@3.891.0": {
+      "integrity": "sha512-RtF9BwUIZqc/7sFbK6n6qhe0tNaWJQwin89nSeZ1HOsA0Z7TfTOelX8Otd0L5wfeVBMVcgiN3ofqrcZgjFjQjA==",
+      "dependencies": [
+        "@aws-sdk/client-sso@3.891.0",
+        "@aws-sdk/core@3.890.0",
+        "@aws-sdk/token-providers@3.891.0",
+        "@aws-sdk/types",
+        "@smithy/property-provider",
+        "@smithy/shared-ini-file-loader@4.2.0",
         "@smithy/types",
         "tslib"
       ]
@@ -248,10 +442,22 @@
     "@aws-sdk/credential-provider-web-identity@3.888.0": {
       "integrity": "sha512-7P0QNtsDzMZdmBAaY/vY1BsZHwTGvEz3bsn2bm5VSKFAeMmZqsHK1QeYdNsFjLtegnVh+wodxMq50jqLv3LFlA==",
       "dependencies": [
-        "@aws-sdk/core",
-        "@aws-sdk/nested-clients",
+        "@aws-sdk/core@3.888.0",
+        "@aws-sdk/nested-clients@3.888.0",
         "@aws-sdk/types",
         "@smithy/property-provider",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/credential-provider-web-identity@3.891.0": {
+      "integrity": "sha512-yq7kzm1sHZ0GZrtS+qpjMUp4ES66UoT1+H2xxrOuAZkvUnkpQq1iSjOgBgJJ9FW1EsDUEmlgn94i4hJTNvm7fg==",
+      "dependencies": [
+        "@aws-sdk/core@3.890.0",
+        "@aws-sdk/nested-clients@3.891.0",
+        "@aws-sdk/types",
+        "@smithy/property-provider",
+        "@smithy/shared-ini-file-loader@4.2.0",
         "@smithy/types",
         "tslib"
       ]
@@ -265,8 +471,25 @@
         "tslib"
       ]
     },
+    "@aws-sdk/middleware-host-header@3.891.0": {
+      "integrity": "sha512-OYaxbqNDeo/noE7MfYWWQDu86cF/R/bMXdZ2QZwpWpX2yjy8xMwxSg7c/4tEK/OtiDZTKRXXrvPxRxG2+1bnJw==",
+      "dependencies": [
+        "@aws-sdk/types",
+        "@smithy/protocol-http",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
     "@aws-sdk/middleware-logger@3.887.0": {
       "integrity": "sha512-YbbgLI6jKp2qSoAcHnXrQ5jcuc5EYAmGLVFgMVdk8dfCfJLfGGSaOLxF4CXC7QYhO50s+mPPkhBYejCik02Kug==",
+      "dependencies": [
+        "@aws-sdk/types",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/middleware-logger@3.891.0": {
+      "integrity": "sha512-azL4mg1H1FLpOAECiFtU+r+9VDhpeF6Vh9pzD4m51BWPJ60CVnyHayeI/0gqPsL60+5l90/b9VWonoA8DvAvpg==",
       "dependencies": [
         "@aws-sdk/types",
         "@smithy/types",
@@ -283,12 +506,45 @@
         "tslib"
       ]
     },
+    "@aws-sdk/middleware-recursion-detection@3.891.0": {
+      "integrity": "sha512-n++KwAEnNlvx5NZdIQZnvl2GjSH/YE3xGSqW2GmPB5780tFY5lOYSb1uA+EUzJSVX4oAKAkSPdR2AOW09kzoew==",
+      "dependencies": [
+        "@aws-sdk/types",
+        "@aws/lambda-invoke-store",
+        "@smithy/protocol-http",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/middleware-sdk-sqs@3.891.0": {
+      "integrity": "sha512-+FkFslhvJqIzw+nVtToGuOcbdzclkTiOj6Z61mnq1ZyH8r5OOW9EkLHNgIacn6ehdoIeCvOCJiLpQbttNn51Lw==",
+      "dependencies": [
+        "@aws-sdk/types",
+        "@smithy/smithy-client@4.6.2",
+        "@smithy/types",
+        "@smithy/util-hex-encoding",
+        "@smithy/util-utf8@4.1.0",
+        "tslib"
+      ]
+    },
     "@aws-sdk/middleware-user-agent@3.888.0": {
       "integrity": "sha512-ZkcUkoys8AdrNNG7ATjqw2WiXqrhTvT+r4CIK3KhOqIGPHX0p0DQWzqjaIl7ZhSUToKoZ4Ud7MjF795yUr73oA==",
       "dependencies": [
-        "@aws-sdk/core",
+        "@aws-sdk/core@3.888.0",
         "@aws-sdk/types",
-        "@aws-sdk/util-endpoints",
+        "@aws-sdk/util-endpoints@3.887.0",
+        "@smithy/core",
+        "@smithy/protocol-http",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/middleware-user-agent@3.891.0": {
+      "integrity": "sha512-xyxIZtR7FunCWymPAxEm61VUq9lruXxWIYU5AIh5rt0av7nXa2ayAAlscQ7ch9jUlw+lbC2PVbw0K/OYrMovuA==",
+      "dependencies": [
+        "@aws-sdk/core@3.890.0",
+        "@aws-sdk/types",
+        "@aws-sdk/util-endpoints@3.891.0",
         "@smithy/core",
         "@smithy/protocol-http",
         "@smithy/types",
@@ -300,40 +556,83 @@
       "dependencies": [
         "@aws-crypto/sha256-browser",
         "@aws-crypto/sha256-js",
-        "@aws-sdk/core",
-        "@aws-sdk/middleware-host-header",
-        "@aws-sdk/middleware-logger",
-        "@aws-sdk/middleware-recursion-detection",
-        "@aws-sdk/middleware-user-agent",
-        "@aws-sdk/region-config-resolver",
+        "@aws-sdk/core@3.888.0",
+        "@aws-sdk/middleware-host-header@3.887.0",
+        "@aws-sdk/middleware-logger@3.887.0",
+        "@aws-sdk/middleware-recursion-detection@3.887.0",
+        "@aws-sdk/middleware-user-agent@3.888.0",
+        "@aws-sdk/region-config-resolver@3.887.0",
         "@aws-sdk/types",
-        "@aws-sdk/util-endpoints",
+        "@aws-sdk/util-endpoints@3.887.0",
         "@aws-sdk/util-user-agent-browser",
-        "@aws-sdk/util-user-agent-node",
-        "@smithy/config-resolver",
+        "@aws-sdk/util-user-agent-node@3.888.0",
+        "@smithy/config-resolver@4.2.1",
         "@smithy/core",
         "@smithy/fetch-http-handler",
         "@smithy/hash-node",
         "@smithy/invalid-dependency",
         "@smithy/middleware-content-length",
-        "@smithy/middleware-endpoint",
-        "@smithy/middleware-retry",
+        "@smithy/middleware-endpoint@4.2.1",
+        "@smithy/middleware-retry@4.2.1",
         "@smithy/middleware-serde",
         "@smithy/middleware-stack",
-        "@smithy/node-config-provider",
+        "@smithy/node-config-provider@4.2.1",
         "@smithy/node-http-handler",
         "@smithy/protocol-http",
-        "@smithy/smithy-client",
+        "@smithy/smithy-client@4.6.1",
         "@smithy/types",
         "@smithy/url-parser",
         "@smithy/util-base64",
         "@smithy/util-body-length-browser",
         "@smithy/util-body-length-node",
-        "@smithy/util-defaults-mode-browser",
-        "@smithy/util-defaults-mode-node",
-        "@smithy/util-endpoints",
+        "@smithy/util-defaults-mode-browser@4.1.1",
+        "@smithy/util-defaults-mode-node@4.1.1",
+        "@smithy/util-endpoints@3.1.1",
         "@smithy/util-middleware",
-        "@smithy/util-retry",
+        "@smithy/util-retry@4.1.1",
+        "@smithy/util-utf8@4.1.0",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/nested-clients@3.891.0": {
+      "integrity": "sha512-cpol+Yk4T3GXPXbRfUyN2u6tpMEHUxAiesZgrfMm11QGHV+pmzyejJV/QZ0pdJKj5sXKaCr4DCntoJ5iBx++Cw==",
+      "dependencies": [
+        "@aws-crypto/sha256-browser",
+        "@aws-crypto/sha256-js",
+        "@aws-sdk/core@3.890.0",
+        "@aws-sdk/middleware-host-header@3.891.0",
+        "@aws-sdk/middleware-logger@3.891.0",
+        "@aws-sdk/middleware-recursion-detection@3.891.0",
+        "@aws-sdk/middleware-user-agent@3.891.0",
+        "@aws-sdk/region-config-resolver@3.890.0",
+        "@aws-sdk/types",
+        "@aws-sdk/util-endpoints@3.891.0",
+        "@aws-sdk/util-user-agent-browser",
+        "@aws-sdk/util-user-agent-node@3.891.0",
+        "@smithy/config-resolver@4.2.2",
+        "@smithy/core",
+        "@smithy/fetch-http-handler",
+        "@smithy/hash-node",
+        "@smithy/invalid-dependency",
+        "@smithy/middleware-content-length",
+        "@smithy/middleware-endpoint@4.2.2",
+        "@smithy/middleware-retry@4.2.3",
+        "@smithy/middleware-serde",
+        "@smithy/middleware-stack",
+        "@smithy/node-config-provider@4.2.2",
+        "@smithy/node-http-handler",
+        "@smithy/protocol-http",
+        "@smithy/smithy-client@4.6.2",
+        "@smithy/types",
+        "@smithy/url-parser",
+        "@smithy/util-base64",
+        "@smithy/util-body-length-browser",
+        "@smithy/util-body-length-node",
+        "@smithy/util-defaults-mode-browser@4.1.2",
+        "@smithy/util-defaults-mode-node@4.1.2",
+        "@smithy/util-endpoints@3.1.2",
+        "@smithy/util-middleware",
+        "@smithy/util-retry@4.1.2",
         "@smithy/util-utf8@4.1.0",
         "tslib"
       ]
@@ -342,7 +641,18 @@
       "integrity": "sha512-VdSMrIqJ3yjJb/fY+YAxrH/lCVv0iL8uA+lbMNfQGtO5tB3Zx6SU9LEpUwBNX8fPK1tUpI65CNE4w42+MY/7Mg==",
       "dependencies": [
         "@aws-sdk/types",
-        "@smithy/node-config-provider",
+        "@smithy/node-config-provider@4.2.1",
+        "@smithy/types",
+        "@smithy/util-config-provider",
+        "@smithy/util-middleware",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/region-config-resolver@3.890.0": {
+      "integrity": "sha512-VfdT+tkF9groRYNzKvQCsCGDbOQdeBdzyB1d6hWiq22u13UafMIoskJ1ec0i0H1X29oT6mjTitfnvPq1UiKwzQ==",
+      "dependencies": [
+        "@aws-sdk/types",
+        "@smithy/node-config-provider@4.2.2",
         "@smithy/types",
         "@smithy/util-config-provider",
         "@smithy/util-middleware",
@@ -352,11 +662,23 @@
     "@aws-sdk/token-providers@3.888.0": {
       "integrity": "sha512-WA3NF+3W8GEuCMG1WvkDYbB4z10G3O8xuhT7QSjhvLYWQ9CPt3w4VpVIfdqmUn131TCIbhCzD0KN/1VJTjAjyw==",
       "dependencies": [
-        "@aws-sdk/core",
-        "@aws-sdk/nested-clients",
+        "@aws-sdk/core@3.888.0",
+        "@aws-sdk/nested-clients@3.888.0",
         "@aws-sdk/types",
         "@smithy/property-provider",
-        "@smithy/shared-ini-file-loader",
+        "@smithy/shared-ini-file-loader@4.1.1",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/token-providers@3.891.0": {
+      "integrity": "sha512-n31JDMWhj/53QX33C97+1W63JGtgO8pg1/Tfmv4f9TR2VSGf1rFwYH7cPZ7dVIMmcUBeI2VCVhwUIabGNHw86Q==",
+      "dependencies": [
+        "@aws-sdk/core@3.890.0",
+        "@aws-sdk/nested-clients@3.891.0",
+        "@aws-sdk/types",
+        "@smithy/property-provider",
+        "@smithy/shared-ini-file-loader@4.2.0",
         "@smithy/types",
         "tslib"
       ]
@@ -374,7 +696,17 @@
         "@aws-sdk/types",
         "@smithy/types",
         "@smithy/url-parser",
-        "@smithy/util-endpoints",
+        "@smithy/util-endpoints@3.1.1",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/util-endpoints@3.891.0": {
+      "integrity": "sha512-MgxvmHIQJbUK+YquX4bdjDw1MjdBqTRJGHs6iU2KM8nN1ut0bPwvavkq7NrY/wB3ZKKECqmv6J/nw+hYKKUIHA==",
+      "dependencies": [
+        "@aws-sdk/types",
+        "@smithy/types",
+        "@smithy/url-parser",
+        "@smithy/util-endpoints@3.1.2",
         "tslib"
       ]
     },
@@ -396,9 +728,19 @@
     "@aws-sdk/util-user-agent-node@3.888.0": {
       "integrity": "sha512-rSB3OHyuKXotIGfYEo//9sU0lXAUrTY28SUUnxzOGYuQsAt0XR5iYwBAp+RjV6x8f+Hmtbg0PdCsy1iNAXa0UQ==",
       "dependencies": [
-        "@aws-sdk/middleware-user-agent",
+        "@aws-sdk/middleware-user-agent@3.888.0",
         "@aws-sdk/types",
-        "@smithy/node-config-provider",
+        "@smithy/node-config-provider@4.2.1",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@aws-sdk/util-user-agent-node@3.891.0": {
+      "integrity": "sha512-/mmvVL2PJE2NMTWj9JSY98OISx7yov0mi72eOViWCHQMRYJCN12DY54i1rc4Q/oPwJwTwIrx69MLjVhQ1OZsgw==",
+      "dependencies": [
+        "@aws-sdk/middleware-user-agent@3.891.0",
+        "@aws-sdk/types",
+        "@smithy/node-config-provider@4.2.2",
         "@smithy/types",
         "tslib"
       ]
@@ -423,7 +765,17 @@
     "@smithy/config-resolver@4.2.1": {
       "integrity": "sha512-FXil8q4QN7mgKwU2hCLm0ltab8NyY/1RiqEf25Jnf6WLS3wmb11zGAoLETqg1nur2Aoibun4w4MjeN9CMJ4G6A==",
       "dependencies": [
-        "@smithy/node-config-provider",
+        "@smithy/node-config-provider@4.2.1",
+        "@smithy/types",
+        "@smithy/util-config-provider",
+        "@smithy/util-middleware",
+        "tslib"
+      ]
+    },
+    "@smithy/config-resolver@4.2.2": {
+      "integrity": "sha512-IT6MatgBWagLybZl1xQcURXRICvqz1z3APSCAI9IqdvfCkrA7RaQIEfgC6G/KvfxnDfQUDqFV+ZlixcuFznGBQ==",
+      "dependencies": [
+        "@smithy/node-config-provider@4.2.2",
         "@smithy/types",
         "@smithy/util-config-provider",
         "@smithy/util-middleware",
@@ -449,7 +801,17 @@
     "@smithy/credential-provider-imds@4.1.1": {
       "integrity": "sha512-1WdBfM9DwA59pnpIizxnUvBf/de18p4GP+6zP2AqrlFzoW3ERpZaT4QueBR0nS9deDMaQRkBlngpVlnkuuTisQ==",
       "dependencies": [
-        "@smithy/node-config-provider",
+        "@smithy/node-config-provider@4.2.1",
+        "@smithy/property-provider",
+        "@smithy/types",
+        "@smithy/url-parser",
+        "tslib"
+      ]
+    },
+    "@smithy/credential-provider-imds@4.1.2": {
+      "integrity": "sha512-JlYNq8TShnqCLg0h+afqe2wLAwZpuoSgOyzhYvTgbiKBWRov+uUve+vrZEQO6lkdLOWPh7gK5dtb9dS+KGendg==",
+      "dependencies": [
+        "@smithy/node-config-provider@4.2.2",
         "@smithy/property-provider",
         "@smithy/types",
         "@smithy/url-parser",
@@ -494,6 +856,14 @@
         "tslib"
       ]
     },
+    "@smithy/md5-js@4.1.1": {
+      "integrity": "sha512-MvWXKK743BuHjr/hnWuT6uStdKEaoqxHAQUvbKJPPZM5ZojTNFI5D+47BoQfBE5RgGlRRty05EbWA+NXDv+hIA==",
+      "dependencies": [
+        "@smithy/types",
+        "@smithy/util-utf8@4.1.0",
+        "tslib"
+      ]
+    },
     "@smithy/middleware-content-length@4.1.1": {
       "integrity": "sha512-9wlfBBgTsRvC2JxLJxv4xDGNBrZuio3AgSl0lSFX7fneW2cGskXTYpFxCdRYD2+5yzmsiTuaAJD1Wp7gWt9y9w==",
       "dependencies": [
@@ -507,8 +877,21 @@
       "dependencies": [
         "@smithy/core",
         "@smithy/middleware-serde",
-        "@smithy/node-config-provider",
-        "@smithy/shared-ini-file-loader",
+        "@smithy/node-config-provider@4.2.1",
+        "@smithy/shared-ini-file-loader@4.1.1",
+        "@smithy/types",
+        "@smithy/url-parser",
+        "@smithy/util-middleware",
+        "tslib"
+      ]
+    },
+    "@smithy/middleware-endpoint@4.2.2": {
+      "integrity": "sha512-M51KcwD+UeSOFtpALGf5OijWt915aQT5eJhqnMKJt7ZTfDfNcvg2UZgIgTZUoiORawb6o5lk4n3rv7vnzQXgsA==",
+      "dependencies": [
+        "@smithy/core",
+        "@smithy/middleware-serde",
+        "@smithy/node-config-provider@4.2.2",
+        "@smithy/shared-ini-file-loader@4.2.0",
         "@smithy/types",
         "@smithy/url-parser",
         "@smithy/util-middleware",
@@ -518,13 +901,28 @@
     "@smithy/middleware-retry@4.2.1": {
       "integrity": "sha512-JzfvjwSJXWRl7LkLgIRTUTd2Wj639yr3sQGpViGNEOjtb0AkAuYqRAHs+jSOI/LPC0ZTjmFVVtfrCICMuebexw==",
       "dependencies": [
-        "@smithy/node-config-provider",
+        "@smithy/node-config-provider@4.2.1",
         "@smithy/protocol-http",
-        "@smithy/service-error-classification",
-        "@smithy/smithy-client",
+        "@smithy/service-error-classification@4.1.1",
+        "@smithy/smithy-client@4.6.1",
         "@smithy/types",
         "@smithy/util-middleware",
-        "@smithy/util-retry",
+        "@smithy/util-retry@4.1.1",
+        "@types/uuid",
+        "tslib",
+        "uuid"
+      ]
+    },
+    "@smithy/middleware-retry@4.2.3": {
+      "integrity": "sha512-am6wR0kKGCuQfaGc0f3UKdl9AmbSe3DacScw8It5aHDFNXwgXSHNbAoFrf37qZn4Br6Ap7+LI6lWaBT3LJtv7g==",
+      "dependencies": [
+        "@smithy/node-config-provider@4.2.2",
+        "@smithy/protocol-http",
+        "@smithy/service-error-classification@4.1.2",
+        "@smithy/smithy-client@4.6.2",
+        "@smithy/types",
+        "@smithy/util-middleware",
+        "@smithy/util-retry@4.1.2",
         "@types/uuid",
         "tslib",
         "uuid"
@@ -549,7 +947,16 @@
       "integrity": "sha512-AIA0BJZq2h295J5NeCTKhg1WwtdTA/GqBCaVjk30bDgMHwniUETyh5cP9IiE9VrId7Kt8hS7zvREVMTv1VfA6g==",
       "dependencies": [
         "@smithy/property-provider",
-        "@smithy/shared-ini-file-loader",
+        "@smithy/shared-ini-file-loader@4.1.1",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@smithy/node-config-provider@4.2.2": {
+      "integrity": "sha512-SYGTKyPvyCfEzIN5rD8q/bYaOPZprYUPD2f5g9M7OjaYupWOoQFYJ5ho+0wvxIRf471i2SR4GoiZ2r94Jq9h6A==",
+      "dependencies": [
+        "@smithy/property-provider",
+        "@smithy/shared-ini-file-loader@4.2.0",
         "@smithy/types",
         "tslib"
       ]
@@ -599,8 +1006,21 @@
         "@smithy/types"
       ]
     },
+    "@smithy/service-error-classification@4.1.2": {
+      "integrity": "sha512-Kqd8wyfmBWHZNppZSMfrQFpc3M9Y/kjyN8n8P4DqJJtuwgK1H914R471HTw7+RL+T7+kI1f1gOnL7Vb5z9+NgQ==",
+      "dependencies": [
+        "@smithy/types"
+      ]
+    },
     "@smithy/shared-ini-file-loader@4.1.1": {
       "integrity": "sha512-YkpikhIqGc4sfXeIbzSj10t2bJI/sSoP5qxLue6zG+tEE3ngOBSm8sO3+djacYvS/R5DfpxN/L9CyZsvwjWOAQ==",
+      "dependencies": [
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@smithy/shared-ini-file-loader@4.2.0": {
+      "integrity": "sha512-OQTfmIEp2LLuWdxa8nEEPhZmiOREO6bcB6pjs0AySf4yiZhl6kMOfqmcwcY8BaBPX+0Tb+tG7/Ia/6mwpoZ7Pw==",
       "dependencies": [
         "@smithy/types",
         "tslib"
@@ -623,7 +1043,19 @@
       "integrity": "sha512-WolVLDb9UTPMEPPOncrCt6JmAMCSC/V2y5gst2STWJ5r7+8iNac+EFYQnmvDCYMfOLcilOSEpm5yXZXwbLak1Q==",
       "dependencies": [
         "@smithy/core",
-        "@smithy/middleware-endpoint",
+        "@smithy/middleware-endpoint@4.2.1",
+        "@smithy/middleware-stack",
+        "@smithy/protocol-http",
+        "@smithy/types",
+        "@smithy/util-stream",
+        "tslib"
+      ]
+    },
+    "@smithy/smithy-client@4.6.2": {
+      "integrity": "sha512-u82cjh/x7MlMat76Z38TRmEcG6JtrrxN4N2CSNG5o2v2S3hfLAxRgSgFqf0FKM3dglH41Evknt/HOX+7nfzZ3g==",
+      "dependencies": [
+        "@smithy/core",
+        "@smithy/middleware-endpoint@4.2.2",
         "@smithy/middleware-stack",
         "@smithy/protocol-http",
         "@smithy/types",
@@ -689,7 +1121,17 @@
       "integrity": "sha512-hA1AKIHFUMa9Tl6q6y8p0pJ9aWHCCG8s57flmIyLE0W7HcJeYrYtnqXDcGnftvXEhdQnSexyegXnzzTGk8bKLA==",
       "dependencies": [
         "@smithy/property-provider",
-        "@smithy/smithy-client",
+        "@smithy/smithy-client@4.6.1",
+        "@smithy/types",
+        "bowser",
+        "tslib"
+      ]
+    },
+    "@smithy/util-defaults-mode-browser@4.1.2": {
+      "integrity": "sha512-QKrOw01DvNHKgY+3p4r9Ut4u6EHLVZ01u6SkOMe6V6v5C+nRPXJeWh72qCT1HgwU3O7sxAIu23nNh+FOpYVZKA==",
+      "dependencies": [
+        "@smithy/property-provider",
+        "@smithy/smithy-client@4.6.2",
         "@smithy/types",
         "bowser",
         "tslib"
@@ -698,11 +1140,23 @@
     "@smithy/util-defaults-mode-node@4.1.1": {
       "integrity": "sha512-RGSpmoBrA+5D2WjwtK7tto6Pc2wO9KSXKLpLONhFZ8VyuCbqlLdiDAfuDTNY9AJe4JoE+Cx806cpTQQoQ71zPQ==",
       "dependencies": [
-        "@smithy/config-resolver",
-        "@smithy/credential-provider-imds",
-        "@smithy/node-config-provider",
+        "@smithy/config-resolver@4.2.1",
+        "@smithy/credential-provider-imds@4.1.1",
+        "@smithy/node-config-provider@4.2.1",
         "@smithy/property-provider",
-        "@smithy/smithy-client",
+        "@smithy/smithy-client@4.6.1",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@smithy/util-defaults-mode-node@4.1.2": {
+      "integrity": "sha512-l2yRmSfx5haYHswPxMmCR6jGwgPs5LjHLuBwlj9U7nNBMS43YV/eevj+Xq1869UYdiynnMrCKtoOYQcwtb6lKg==",
+      "dependencies": [
+        "@smithy/config-resolver@4.2.2",
+        "@smithy/credential-provider-imds@4.1.2",
+        "@smithy/node-config-provider@4.2.2",
+        "@smithy/property-provider",
+        "@smithy/smithy-client@4.6.2",
         "@smithy/types",
         "tslib"
       ]
@@ -710,7 +1164,15 @@
     "@smithy/util-endpoints@3.1.1": {
       "integrity": "sha512-qB4R9kO0SetA11Rzu6MVGFIaGYX3p6SGGGfWwsKnC6nXIf0n/0AKVwRTsYsz9ToN8CeNNtNgQRwKFBndGJZdyw==",
       "dependencies": [
-        "@smithy/node-config-provider",
+        "@smithy/node-config-provider@4.2.1",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@smithy/util-endpoints@3.1.2": {
+      "integrity": "sha512-+AJsaaEGb5ySvf1SKMRrPZdYHRYSzMkCoK16jWnIMpREAnflVspMIDeCVSZJuj+5muZfgGpNpijE3mUNtjv01Q==",
+      "dependencies": [
+        "@smithy/node-config-provider@4.2.2",
         "@smithy/types",
         "tslib"
       ]
@@ -731,7 +1193,15 @@
     "@smithy/util-retry@4.1.1": {
       "integrity": "sha512-jGeybqEZ/LIordPLMh5bnmnoIgsqnp4IEimmUp5c5voZ8yx+5kAlN5+juyr7p+f7AtZTgvhmInQk4Q0UVbrZ0Q==",
       "dependencies": [
-        "@smithy/service-error-classification",
+        "@smithy/service-error-classification@4.1.1",
+        "@smithy/types",
+        "tslib"
+      ]
+    },
+    "@smithy/util-retry@4.1.2": {
+      "integrity": "sha512-NCgr1d0/EdeP6U5PSZ9Uv5SMR5XRRYoVr1kRVtKZxWL3tixEL3UatrPIMFZSKwHlCcp2zPLDvMubVDULRqeunA==",
+      "dependencies": [
+        "@smithy/service-error-classification@4.1.2",
         "@smithy/types",
         "tslib"
       ]
@@ -800,6 +1270,7 @@
     "dependencies": [
       "jsr:@std/assert@1",
       "npm:@aws-sdk/client-secrets-manager@^3.888.0",
+      "npm:@aws-sdk/client-sqs@^3.891.0",
       "npm:zod@^4.1.8"
     ]
   }

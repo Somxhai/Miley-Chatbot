@@ -34,5 +34,6 @@ export async function getSecrets() {
   return {
     SEVEN_ELEVEN_API_URL: secrets.SEVEN_ELEVEN_API_URL,
     INGESTION_S3_BUCKET: secrets.INGESTION_S3_BUCKET,
+    PRODUCT_CATALOG_SQS_QUEUE_URL: secrets.PRODUCT_CATALOG_SQS_QUEUE_URL,
   };
 }

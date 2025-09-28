@@ -6,8 +6,6 @@ import {
 import { getSecrets } from "@shared/secrets.ts";
 import { uploadToS3 } from "@shared/s3.ts";
 
-const secret = await getSecrets();
-
 export const getProductCatalogFromAPI = async (
   limit = 100,
 ): Promise<ProductCatalog[]> => {
