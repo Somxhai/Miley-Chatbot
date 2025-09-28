@@ -1,5 +1,6 @@
 {
   "imports": {
+    "@aws-sdk/client-sqs": "npm:@aws-sdk/client-sqs@^3.890.0",
     "zod": "npm:zod@^4.1.8"
   }
 }
