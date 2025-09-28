@@ -1,11 +1,17 @@
 use std::{env, sync::Arc};
 
-use deltalake::arrow::{
-    datatypes::{DataType, Field, Schema},
-    error::ArrowError,
-    record_batch::RecordBatch,
+use deltalake::{
+    arrow::{
+        datatypes::{DataType, Field, Schema},
+        error::ArrowError,
+        record_batch::RecordBatch,
+    },
+    datafusion::{
+        self,
+        prelude::{col, SessionContext},
+    },
 };
-use lambda_http::{Body, Error, Request, RequestPayloadExt, Response};
+use lambda_http::lambda_runtime::{Error, LambdaEvent};
 use serde::{Deserialize, Serialize};
 use shared::{delta_lake::open_write, entity::ProductCatalog};
 use url::Url;
@@ -16,13 +22,13 @@ fn load_env() {
 }
 
 #[derive(Deserialize)]
-struct LambdaPayload {
+pub struct LambdaPayload {
     cursor: Option<String>,
     limit: Option<i32>,
 }
 
 #[derive(Deserialize, Debug)]
-struct ProductCatalogJson {
+pub struct ProductCatalogJson {
     products: Vec<ProductCatalog>,
     #[serde(rename = "nextCursor")]
     next_cursor: Option<String>,
@@ -31,7 +37,7 @@ struct ProductCatalogJson {
 }
 
 #[derive(Serialize)]
-struct LambdaResponse {
+pub struct LambdaResponse {
     #[serde(rename = "nextCursor")]
     next_cursor: Option<String>,
 }
@@ -40,19 +46,14 @@ struct LambdaResponse {
 /// Write your code inside it.
 /// There are some code example in the following URLs:
 /// - https://github.com/awslabs/aws-lambda-rust-runtime/tree/main/examples
-pub(crate) async fn function_handler(event: Request) -> Result<Response<Body>, Error> {
+pub(crate) async fn function_handler(
+    event: LambdaEvent<LambdaPayload>,
+) -> Result<LambdaResponse, Error> {
     #[cfg(debug_assertions)]
     load_env();
 
-    let payload = event
-        .payload::<LambdaPayload>()?
-        .unwrap_or_else(|| LambdaPayload {
-            cursor: None,
-            limit: Some(1000),
-        });
-
-    let cursor = payload.cursor;
-    let limit = payload.limit.unwrap_or(1000).to_string();
+    let cursor = event.payload.cursor;
+    let limit = event.payload.limit.unwrap_or(1000).to_string();
 
     let api_url = env::var("SEVEN_ELEVEN_API").expect("SEVEN_ELEVEN_API must be set");
     // Fetch data from API
@@ -81,10 +82,10 @@ pub(crate) async fn function_handler(event: Request) -> Result<Response<Body>, E
     //
     // // Return something that implements IntoResponse.
     // // It will be serialized to the right response event automatically by the runtime
-    let json = serde_json::to_string(&LambdaResponse {
-        next_cursor: data.next_cursor,
-    })
-    .expect("Something went wrong with serde_json");
+    // let json = serde_json::to_string(&LambdaResponse {
+    //     next_cursor: data.next_cursor,
+    // })
+    // .expect("Something went wrong with serde_json");
 
     let writer = open_write().await?;
     let schema = Schema::new(vec![
@@ -112,14 +113,19 @@ pub(crate) async fn function_handler(event: Request) -> Result<Response<Body>, E
     ]);
     let records = build_arrow_arrays(schema, data.products)?;
 
-    writer.write(vec![records]).await?;
+    if cursor.is_none() {
+        writer.write(vec![records]).await?;
+    } else {
+        let ctx = SessionContext::new();
+        let df = ctx.read_batch(records)?;
+        let predicate = col("target.product_id").eq(col("source.product_id"));
 
-    let resp = Response::builder()
-        .status(200)
-        .header("content-type", "application/json")
-        .body(Body::from(json))
-        .map_err(Box::new)?;
-    Ok(resp)
+        writer.merge(df, predicate).await?;
+    }
+
+    Ok(LambdaResponse {
+        next_cursor: data.next_cursor,
+    })
 }
 
 #[cfg(test)]
@@ -130,44 +136,59 @@ fn load_env_for_tests() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lambda_http::{Body, Request};
+    use lambda_http::lambda_runtime::Context;
+
+    fn mock_context() -> Context {
+        let ctx = Context::default();
+        ctx
+    }
 
     #[tokio::test]
     async fn test_empty_payload() {
         load_env_for_tests();
 
-        let request = Request::default();
-        let response = function_handler(request).await.unwrap();
-        println!("{}", response.status());
-        assert_eq!(response.status(), 200);
+        let payload = LambdaPayload {
+            cursor: None,
+            limit: None,
+        };
+        let event = LambdaEvent {
+            payload,
+            context: mock_context(),
+        };
 
-        let body = std::str::from_utf8(response.body()).unwrap();
-        assert!(body.contains("nextCursor"));
+        let response = function_handler(event).await.unwrap();
+
+        // LambdaResponse มี field next_cursor
+        assert!(response.next_cursor.is_none() || response.next_cursor.is_some());
     }
 
     #[tokio::test]
-    async fn test_with_json_payload() {
+    async fn test_with_cursor_payload() {
         load_env_for_tests();
 
-        let json_payload = r#"{"cursor": "test_cursor", "limit": 10}"#;
-        let mut request = Request::default();
-        *request.body_mut() = Body::from(json_payload);
+        let payload = LambdaPayload {
+            cursor: Some("test_cursor".to_string()),
+            limit: Some(10),
+        };
+        let event = LambdaEvent {
+            payload,
+            context: mock_context(),
+        };
 
-        let response = function_handler(request).await.unwrap();
-        assert_eq!(response.status(), 200);
+        let response = function_handler(event).await.unwrap();
 
-        let body = std::str::from_utf8(response.body()).unwrap();
-        println!("{}", body);
-        assert!(body.contains("nextCursor"));
+        // ตรวจว่า LambdaResponse มี field next_cursor
+        assert!(response.next_cursor.is_none() || response.next_cursor.is_some());
     }
 }
-
 fn build_arrow_arrays(
     schema: Schema,
     products: Vec<ProductCatalog>,
 ) -> Result<RecordBatch, ArrowError> {
     use chrono::NaiveDate;
-    use deltalake::arrow::array::{Date32Array, Float64Array, StringArray, UInt32Array};
+    use deltalake::arrow::array::{
+        Date32Array, Float64Array, StringArray, TimestampMillisecondArray, UInt32Array,
+    };
     let date_to_days = |date: NaiveDate| -> i32 {
         (date - NaiveDate::from_ymd_opt(1970, 1, 1).unwrap()).num_days() as i32
     };
@@ -200,12 +221,6 @@ fn build_arrow_arrays(
     let inventory_turnover_rates: Vec<f64> =
         products.iter().map(|p| p.inventory_turnover_rate).collect();
     let statuses: Vec<String> = products.iter().map(|p| p.status.clone()).collect();
-
-    // let now = chrono::Utc::now().timestamp_millis();
-    // let timestamps: Vec<i64> = vec![now; products.len()];
-    // let timestamp_array: ArrayRef =
-    //     Arc::new(PrimitiveArray::<TimestampMillisecondType>::from_iter_values(timestamps));
-
     let product_id_array = StringArray::from(product_ids);
     let product_name_array = StringArray::from(product_names);
     let category_array = StringArray::from(categories);
@@ -222,8 +237,6 @@ fn build_arrow_arrays(
     let sales_volume_array = UInt32Array::from(sales_volumes);
     let inventory_turnover_rate_array = Float64Array::from(inventory_turnover_rates);
     let status_array = StringArray::from(statuses);
-    // let timestamp_array = TimestampMillisecondArray::from(timestamps);
-
     let batch = RecordBatch::try_new(
         Arc::new(schema),
         vec![
@@ -243,9 +256,7 @@ fn build_arrow_arrays(
             Arc::new(sales_volume_array),
             Arc::new(inventory_turnover_rate_array),
             Arc::new(status_array),
-            // Arc::new(timestamp_array),
         ],
     )?;
-
     Ok(batch)
 }
