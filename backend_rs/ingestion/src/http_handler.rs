@@ -1,17 +1,12 @@
 use std::{env, sync::Arc};
 
-use deltalake::{
-    arrow::{
-        datatypes::{DataType, Field, Schema},
-        error::ArrowError,
-        record_batch::RecordBatch,
-    },
-    datafusion::{
-        self,
-        prelude::{col, SessionContext},
-    },
+use chrono::Utc;
+use deltalake::arrow::{
+    datatypes::{DataType, Field, Schema},
+    error::ArrowError,
+    record_batch::RecordBatch,
 };
-use lambda_http::lambda_runtime::{Error, LambdaEvent};
+use lambda_http::lambda_runtime::{self, tracing::error, LambdaEvent};
 use serde::{Deserialize, Serialize};
 use shared::{delta_lake::open_write, entity::ProductCatalog};
 use url::Url;
@@ -36,10 +31,11 @@ pub struct ProductCatalogJson {
     // limit: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct LambdaResponse {
     #[serde(rename = "nextCursor")]
     next_cursor: Option<String>,
+    limit: i32,
 }
 
 /// This is the main body for the function.
@@ -48,44 +44,45 @@ pub struct LambdaResponse {
 /// - https://github.com/awslabs/aws-lambda-rust-runtime/tree/main/examples
 pub(crate) async fn function_handler(
     event: LambdaEvent<LambdaPayload>,
-) -> Result<LambdaResponse, Error> {
+) -> Result<LambdaResponse, lambda_runtime::Error> {
     #[cfg(debug_assertions)]
     load_env();
 
     let cursor = event.payload.cursor;
-    let limit = event.payload.limit.unwrap_or(1000).to_string();
+    let limit = event.payload.limit.unwrap_or(1000);
+    let limit_string = limit.to_string();
 
-    let api_url = env::var("SEVEN_ELEVEN_API").expect("SEVEN_ELEVEN_API must be set");
+    let api_url = env::var("SEVEN_ELEVEN_API").expect("Not Set SEVEN_ELEVENT_API");
     // Fetch data from API
     let client = reqwest::Client::new();
 
-    let mut query_params = vec![("limit", limit.as_str())];
+    let mut query_params = vec![("limit", limit_string.as_str())];
     if let Some(c) = cursor.as_deref() {
         // as_deref() -> Option<&str>
         query_params.push(("cursor", c));
     }
-    let url = Url::parse(&api_url)?;
-    let url = url.join("/product/catalog")?;
 
-    let resp = client.get(url.as_str()).query(&query_params).send().await?;
-    let body = resp.text().await?; // consumes resp
+    let url = Url::parse(&api_url)
+        .and_then(|u| u.join("/product/catalog"))
+        .map_err(|e| {
+            error!(%e, "Failed to build URL");
+            e
+        })?;
 
-    // parse JSON from the raw string
-    let data: ProductCatalogJson = serde_json::from_str(&body)?;
+    let resp = client
+        .get(url.as_str())
+        .query(&query_params)
+        .send()
+        .await
+        .map_err(|e| {
+            error!(%e, "API request failed");
+            e
+        })?;
 
-    // Extract some useful information from the request
-    // let who = event
-    //     .query_string_parameters_ref()
-    //     .and_then(|params| params.first("name"))
-    //     .unwrap_or("world");
-    // let message = format!("Hello {who}, this is an AWS Lambda HTTP request");
-    //
-    // // Return something that implements IntoResponse.
-    // // It will be serialized to the right response event automatically by the runtime
-    // let json = serde_json::to_string(&LambdaResponse {
-    //     next_cursor: data.next_cursor,
-    // })
-    // .expect("Something went wrong with serde_json");
+    let data: ProductCatalogJson = resp.json().await.map_err(|e| {
+        error!("Failed to parse JSON: {e}");
+        e
+    })?;
 
     let writer = open_write().await?;
     let schema = Schema::new(vec![
@@ -105,38 +102,30 @@ pub(crate) async fn function_handler(
         Field::new("sales_volume", DataType::UInt32, false),
         Field::new("inventory_turnover_rate", DataType::Float64, false),
         Field::new("status", DataType::Utf8, false),
-        // Field::new(
-        //     "timestamp",
-        //     DataType::Timestamp(TimeUnit::Millisecond, Some("UTC".into())),
-        //     false,
-        // ),
+        Field::new("ingest_date", DataType::Date32, false),
     ]);
     let records = build_arrow_arrays(schema, data.products)?;
-
-    if cursor.is_none() {
-        writer.write(vec![records]).await?;
-    } else {
-        let ctx = SessionContext::new();
-        let df = ctx.read_batch(records)?;
-        let predicate = col("target.product_id").eq(col("source.product_id"));
-
-        writer.merge(df, predicate).await?;
-    }
-
+    // if cursor.is_none() {
+    writer.write(vec![records]).await.map_err(|e| {
+        error!("Error writing file to s3: {e}");
+        e
+    })?;
+    // } else {
+    //     let ctx = SessionContext::new();
+    //     let df = ctx.read_batch(records)?;
+    //     let predicate = col("product_id").eq(col("product_id"));
+    //     writer.merge(df, predicate).when_matched_update().await?;
+    // }
     Ok(LambdaResponse {
         next_cursor: data.next_cursor,
+        limit: limit,
     })
-}
-
-#[cfg(test)]
-fn load_env_for_tests() {
-    dotenv::dotenv().ok();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lambda_http::lambda_runtime::Context;
+    use lambda_runtime::Context;
 
     fn mock_context() -> Context {
         let ctx = Context::default();
@@ -145,11 +134,9 @@ mod tests {
 
     #[tokio::test]
     async fn test_empty_payload() {
-        load_env_for_tests();
-
         let payload = LambdaPayload {
             cursor: None,
-            limit: None,
+            limit: Some(10),
         };
         let event = LambdaEvent {
             payload,
@@ -157,17 +144,17 @@ mod tests {
         };
 
         let response = function_handler(event).await.unwrap();
+        println!("Response: {:?}", response);
 
         // LambdaResponse มี field next_cursor
         assert!(response.next_cursor.is_none() || response.next_cursor.is_some());
+        assert!(response.limit == 10);
     }
 
     #[tokio::test]
     async fn test_with_cursor_payload() {
-        load_env_for_tests();
-
         let payload = LambdaPayload {
-            cursor: Some("test_cursor".to_string()),
+            cursor: Some("76-854-0095".to_string()),
             limit: Some(10),
         };
         let event = LambdaEvent {
@@ -177,8 +164,10 @@ mod tests {
 
         let response = function_handler(event).await.unwrap();
 
+        println!("Response: {:?}", response);
         // ตรวจว่า LambdaResponse มี field next_cursor
         assert!(response.next_cursor.is_none() || response.next_cursor.is_some());
+        assert!(response.limit == 10);
     }
 }
 fn build_arrow_arrays(
@@ -186,9 +175,7 @@ fn build_arrow_arrays(
     products: Vec<ProductCatalog>,
 ) -> Result<RecordBatch, ArrowError> {
     use chrono::NaiveDate;
-    use deltalake::arrow::array::{
-        Date32Array, Float64Array, StringArray, TimestampMillisecondArray, UInt32Array,
-    };
+    use deltalake::arrow::array::{Date32Array, Float64Array, StringArray, UInt32Array};
     let date_to_days = |date: NaiveDate| -> i32 {
         (date - NaiveDate::from_ymd_opt(1970, 1, 1).unwrap()).num_days() as i32
     };
@@ -237,6 +224,13 @@ fn build_arrow_arrays(
     let sales_volume_array = UInt32Array::from(sales_volumes);
     let inventory_turnover_rate_array = Float64Array::from(inventory_turnover_rates);
     let status_array = StringArray::from(statuses);
+
+    let today = Utc::now().date_naive(); // YYYY-MM-DD
+    let today_days = (today - NaiveDate::from_ymd_opt(1970, 1, 1).unwrap()).num_days() as i32;
+
+    let ingest_dates: Vec<i32> = products.iter().map(|_| today_days).collect();
+    let ingest_date_array = Date32Array::from(ingest_dates);
+
     let batch = RecordBatch::try_new(
         Arc::new(schema),
         vec![
@@ -256,6 +250,7 @@ fn build_arrow_arrays(
             Arc::new(sales_volume_array),
             Arc::new(inventory_turnover_rate_array),
             Arc::new(status_array),
+            Arc::new(ingest_date_array),
         ],
     )?;
     Ok(batch)
