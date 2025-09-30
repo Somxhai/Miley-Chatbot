@@ -1,2 +1,5 @@
 volumes/
 **/.env
+backend/**/target
+**/.DS_Store
+
