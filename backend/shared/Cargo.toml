@@ -1,0 +1,10 @@
+[package]
+name = "shared"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+chrono = {version="0.4.42", features=["serde"]}
+deltalake = { version = "0.28.1", features = ["s3", "datafusion"] }
+object_store = "0.12.4"
+serde = "1.0.227"
