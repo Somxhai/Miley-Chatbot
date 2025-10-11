@@ -1,5 +1,3 @@
----
-
 # Qwen3 RAG MVP — NLU Extractor & Answer Composer
 
 โครงงาน MVP แบบ **แยกส่วน (decoupled)** สำหรับระบบแชทที่ใช้ **Qwen3** ประกอบด้วย 2 โมดูลหลัก:
