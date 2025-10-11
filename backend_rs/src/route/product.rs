@@ -1,8 +1,17 @@
 use std::sync::Arc;
 
-use axum::{Json, Router, routing::get};
+use axum::{
+    Json, Router,
+    extract::State,
+    routing::{get, post},
+};
 
-use deltalake::datafusion::prelude::SessionContext;
+use deltalake::{
+    arrow::json::{self, Writer},
+    datafusion::prelude::SessionContext,
+    operations::write,
+    writer::JsonWriter,
+};
 use serde_json::{Value, json};
 use shared::delta_lake::open_read;
 

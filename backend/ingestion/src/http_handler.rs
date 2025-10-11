@@ -1,6 +1,5 @@
 use std::{env, sync::Arc};
 
-use chrono::Utc;
 use deltalake::arrow::{
     datatypes::{DataType, Field, Schema},
     error::ArrowError,
@@ -27,8 +26,6 @@ pub struct ProductCatalogJson {
     products: Vec<ProductCatalog>,
     #[serde(rename = "nextCursor")]
     next_cursor: Option<String>,
-    // #[serde(default)]
-    // limit: String,
 }
 
 #[derive(Serialize, Debug)]
@@ -38,53 +35,55 @@ pub struct LambdaResponse {
     limit: i32,
 }
 
-/// This is the main body for the function.
-/// Write your code inside it.
-/// There are some code example in the following URLs:
-/// - https://github.com/awslabs/aws-lambda-rust-runtime/tree/main/examples
 pub(crate) async fn function_handler(
     event: LambdaEvent<LambdaPayload>,
 ) -> Result<LambdaResponse, lambda_runtime::Error> {
     #[cfg(debug_assertions)]
     load_env();
 
-    let cursor = event.payload.cursor;
+    let cursor = event.payload.cursor.clone();
     let limit = event.payload.limit.unwrap_or(1000);
-    let limit_string = limit.to_string();
 
-    let api_url = env::var("SEVEN_ELEVEN_API").expect("Not Set SEVEN_ELEVENT_API");
-    // Fetch data from API
-    let client = reqwest::Client::new();
-
-    let mut query_params = vec![("limit", limit_string.as_str())];
-    if let Some(c) = cursor.as_deref() {
-        // as_deref() -> Option<&str>
-        query_params.push(("cursor", c));
+    // Log request info
+    if cursor.is_none() {
+        println!(
+            "[INFO] Starting first batch - cursor: None, limit: {}",
+            limit
+        );
+    } else {
+        println!(
+            "[INFO] Processing batch - cursor: {:?}, limit: {}",
+            cursor, limit
+        );
     }
 
-    let url = Url::parse(&api_url)
-        .and_then(|u| u.join("/product/catalog"))
-        .map_err(|e| {
-            error!(%e, "Failed to build URL");
-            e
-        })?;
+    let api_url = env::var("SEVEN_ELEVEN_API").expect("SEVEN_ELEVEN_API must be set");
+    let client = reqwest::Client::new();
 
-    let resp = client
-        .get(url.as_str())
-        .query(&query_params)
-        .send()
-        .await
-        .map_err(|e| {
-            error!(%e, "API request failed");
-            e
-        })?;
+    let mut query_params = vec![("limit", limit.to_string())];
+    if let Some(c) = cursor.as_deref() {
+        query_params.push(("cursor", c.to_string()));
+    }
 
-    let data: ProductCatalogJson = resp.json().await.map_err(|e| {
-        error!("Failed to parse JSON: {e}");
-        e
-    })?;
+    println!("[INFO] Fetching data from API: {}", url);
+
+    let resp = client.get(url.as_str()).query(&query_params).send().await?;
+
+    let body = resp.text().await?;
+    let data: ProductCatalogJson = serde_json::from_str(&body)?;
+
+    let product_count = data.products.len();
+    println!("[INFO] Received {} products from API", product_count);
+
+    if let Some(ref next) = data.next_cursor {
+        println!("[INFO] Next cursor available: {}", next);
+    } else {
+        println!("[INFO] No more pages (nextCursor is null)");
+    }
 
     let writer = open_write().await?;
+
+    // ✅ เพิ่ม ingest_date field
     let schema = Schema::new(vec![
         Field::new("product_id", DataType::Utf8, false),
         Field::new("product_name", DataType::Utf8, false),
@@ -102,83 +101,48 @@ pub(crate) async fn function_handler(
         Field::new("sales_volume", DataType::UInt32, false),
         Field::new("inventory_turnover_rate", DataType::Float64, false),
         Field::new("status", DataType::Utf8, false),
-        Field::new("ingest_date", DataType::Date32, false),
+        Field::new("ingest_date", DataType::Date32, false), // ✅ เพิ่ม field นี้
     ]);
+
+    println!("[INFO] Building Arrow RecordBatch...");
     let records = build_arrow_arrays(schema, data.products)?;
-    // if cursor.is_none() {
-    writer.write(vec![records]).await.map_err(|e| {
-        error!("Error writing file to s3: {e}");
-        e
-    })?;
-    // } else {
-    //     let ctx = SessionContext::new();
-    //     let df = ctx.read_batch(records)?;
-    //     let predicate = col("product_id").eq(col("product_id"));
-    //     writer.merge(df, predicate).when_matched_update().await?;
-    // }
+    println!(
+        "[INFO] Arrow RecordBatch created successfully with {} rows",
+        records.num_rows()
+    );
+
+    println!("[INFO] Writing data to Delta Lake...");
+    writer.write(vec![records]).await?;
+    println!(
+        "[INFO] Successfully wrote {} products to Delta Lake",
+        product_count
+    );
+
     Ok(LambdaResponse {
         next_cursor: data.next_cursor,
         limit: limit,
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use lambda_runtime::Context;
-
-    fn mock_context() -> Context {
-        let ctx = Context::default();
-        ctx
-    }
-
-    #[tokio::test]
-    async fn test_empty_payload() {
-        let payload = LambdaPayload {
-            cursor: None,
-            limit: Some(10),
-        };
-        let event = LambdaEvent {
-            payload,
-            context: mock_context(),
-        };
-
-        let response = function_handler(event).await.unwrap();
-        println!("Response: {:?}", response);
-
-        // LambdaResponse มี field next_cursor
-        assert!(response.next_cursor.is_none() || response.next_cursor.is_some());
-        assert!(response.limit == 10);
-    }
-
-    #[tokio::test]
-    async fn test_with_cursor_payload() {
-        let payload = LambdaPayload {
-            cursor: Some("76-854-0095".to_string()),
-            limit: Some(10),
-        };
-        let event = LambdaEvent {
-            payload,
-            context: mock_context(),
-        };
-
-        let response = function_handler(event).await.unwrap();
-
-        println!("Response: {:?}", response);
-        // ตรวจว่า LambdaResponse มี field next_cursor
-        assert!(response.next_cursor.is_none() || response.next_cursor.is_some());
-        assert!(response.limit == 10);
-    }
-}
 fn build_arrow_arrays(
     schema: Schema,
     products: Vec<ProductCatalog>,
 ) -> Result<RecordBatch, ArrowError> {
-    use chrono::NaiveDate;
+    use chrono::{NaiveDate, Utc};
     use deltalake::arrow::array::{Date32Array, Float64Array, StringArray, UInt32Array};
+
     let date_to_days = |date: NaiveDate| -> i32 {
         (date - NaiveDate::from_ymd_opt(1970, 1, 1).unwrap()).num_days() as i32
     };
+
+    let today = Utc::now().date_naive();
+    let ingest_date_value = date_to_days(today);
+
+    println!(
+        "[INFO] Ingest date: {} (days since epoch: {})",
+        today, ingest_date_value
+    );
+
     let product_ids: Vec<String> = products.iter().map(|p| p.product_id.clone()).collect();
     let product_names: Vec<String> = products.iter().map(|p| p.product_name.clone()).collect();
     let categories: Vec<String> = products.iter().map(|p| p.catagory.clone()).collect();
@@ -208,6 +172,10 @@ fn build_arrow_arrays(
     let inventory_turnover_rates: Vec<f64> =
         products.iter().map(|p| p.inventory_turnover_rate).collect();
     let statuses: Vec<String> = products.iter().map(|p| p.status.clone()).collect();
+
+    // ✅ สร้าง ingest_date array (ทุก row ใช้วันเดียวกัน)
+    let ingest_dates: Vec<i32> = vec![ingest_date_value; products.len()];
+
     let product_id_array = StringArray::from(product_ids);
     let product_name_array = StringArray::from(product_names);
     let category_array = StringArray::from(categories);
@@ -224,12 +192,7 @@ fn build_arrow_arrays(
     let sales_volume_array = UInt32Array::from(sales_volumes);
     let inventory_turnover_rate_array = Float64Array::from(inventory_turnover_rates);
     let status_array = StringArray::from(statuses);
-
-    let today = Utc::now().date_naive(); // YYYY-MM-DD
-    let today_days = (today - NaiveDate::from_ymd_opt(1970, 1, 1).unwrap()).num_days() as i32;
-
-    let ingest_dates: Vec<i32> = products.iter().map(|_| today_days).collect();
-    let ingest_date_array = Date32Array::from(ingest_dates);
+    let ingest_date_array = Date32Array::from(ingest_dates); // ✅ แปลงเป็น Date32Array
 
     let batch = RecordBatch::try_new(
         Arc::new(schema),
@@ -250,8 +213,51 @@ fn build_arrow_arrays(
             Arc::new(sales_volume_array),
             Arc::new(inventory_turnover_rate_array),
             Arc::new(status_array),
-            Arc::new(ingest_date_array),
+            Arc::new(ingest_date_array), // ✅ เพิ่ม array ลงใน batch
         ],
     )?;
     Ok(batch)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lambda_runtime::Context;
+
+    fn mock_context() -> Context {
+        let ctx = Context::default();
+        ctx
+    }
+
+    #[tokio::test]
+    async fn test_empty_payload() {
+        let payload = LambdaPayload {
+            cursor: None,
+            limit: Some(10),
+        };
+        let event = LambdaEvent {
+            payload,
+            context: mock_context(),
+        };
+
+        let response = function_handler(event).await.unwrap();
+        assert!(response.next_cursor.is_none() || response.next_cursor.is_some());
+        assert!(response.limit == 10);
+    }
+
+    #[tokio::test]
+    async fn test_with_cursor_payload() {
+        let payload = LambdaPayload {
+            cursor: Some("76-854-0095".to_string()),
+            limit: Some(10),
+        };
+        let event = LambdaEvent {
+            payload,
+            context: mock_context(),
+        };
+
+        let response = function_handler(event).await.unwrap();
+        assert!(response.next_cursor.is_none() || response.next_cursor.is_some());
+        assert!(response.limit == 10);
+    }
 }
