@@ -18,7 +18,9 @@ use shared::delta_lake::open_read;
 use crate::error::AppError;
 
 pub fn product_routes() -> Router<()> {
-    Router::new().route("/", get(get_product_catalog_from_data_lake))
+    Router::new()
+        .route("/", get(get_product_catalog_from_data_lake))
+        .route("/catalog", get(serving_product_cataog))
 }
 
 async fn get_product_catalog_from_data_lake() -> Result<Json<Value>, AppError> {
@@ -27,7 +29,9 @@ async fn get_product_catalog_from_data_lake() -> Result<Json<Value>, AppError> {
     let ctx = SessionContext::new();
     ctx.register_table("product_catalog", Arc::new(reader))?;
 
-    let df = ctx.sql("SELECT * FROM product_catalog").await?;
+    let df = ctx
+        .sql("SELECT * FROM product_catalog WHERE ingest_date = CURRENT_DATE LIMIT 100")
+        .await?;
     let batches = df.collect().await?;
 
     let mut records = Vec::new();
@@ -49,4 +53,8 @@ async fn get_product_catalog_from_data_lake() -> Result<Json<Value>, AppError> {
     Ok(Json(json!({
         "data": records
     })))
+}
+
+async fn serving_product_cataog() -> Result<(), AppError> {
+    Ok(())
 }

@@ -5,7 +5,7 @@ edition = "2021"
 
 [dependencies]
 chrono = "0.4.42"
-deltalake = { version = "0.28.1", features = ["s3"] }
+deltalake = { version = "0.28.1", features = ["s3", "datafusion"] }
 dotenv = "0.15.0"
 lambda_http = "0.13.0"
 reqwest = {version="0.12.23", features = ["json", "native-tls-vendored"]}

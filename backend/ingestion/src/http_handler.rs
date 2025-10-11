@@ -5,7 +5,7 @@ use deltalake::arrow::{
     error::ArrowError,
     record_batch::RecordBatch,
 };
-use lambda_http::lambda_runtime::{Error, LambdaEvent};
+use lambda_http::lambda_runtime::{self, tracing::error, LambdaEvent};
 use serde::{Deserialize, Serialize};
 use shared::{delta_lake::open_write, entity::ProductCatalog};
 use url::Url;
@@ -28,15 +28,16 @@ pub struct ProductCatalogJson {
     next_cursor: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct LambdaResponse {
     #[serde(rename = "nextCursor")]
     next_cursor: Option<String>,
+    limit: i32,
 }
 
 pub(crate) async fn function_handler(
     event: LambdaEvent<LambdaPayload>,
-) -> Result<LambdaResponse, Error> {
+) -> Result<LambdaResponse, lambda_runtime::Error> {
     #[cfg(debug_assertions)]
     load_env();
 
@@ -63,8 +64,6 @@ pub(crate) async fn function_handler(
     if let Some(c) = cursor.as_deref() {
         query_params.push(("cursor", c.to_string()));
     }
-    let url = Url::parse(&api_url)?;
-    let url = url.join("/product/catalog")?;
 
     println!("[INFO] Fetching data from API: {}", url);
 
@@ -121,6 +120,7 @@ pub(crate) async fn function_handler(
 
     Ok(LambdaResponse {
         next_cursor: data.next_cursor,
+        limit: limit,
     })
 }
 
@@ -220,14 +220,9 @@ fn build_arrow_arrays(
 }
 
 #[cfg(test)]
-fn load_env_for_tests() {
-    dotenv::dotenv().ok();
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
-    use lambda_http::lambda_runtime::Context;
+    use lambda_runtime::Context;
 
     fn mock_context() -> Context {
         let ctx = Context::default();
@@ -236,27 +231,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_empty_payload() {
-        load_env_for_tests();
-
         let payload = LambdaPayload {
             cursor: None,
-            limit: None,
-        };
-        let event = LambdaEvent {
-            payload,
-            context: mock_context(),
-        };
-
-        let response = function_handler(event).await.unwrap();
-        assert!(response.next_cursor.is_none() || response.next_cursor.is_some());
-    }
-
-    #[tokio::test]
-    async fn test_with_cursor_payload() {
-        load_env_for_tests();
-
-        let payload = LambdaPayload {
-            cursor: Some("test_cursor".to_string()),
             limit: Some(10),
         };
         let event = LambdaEvent {
@@ -266,5 +242,22 @@ mod tests {
 
         let response = function_handler(event).await.unwrap();
         assert!(response.next_cursor.is_none() || response.next_cursor.is_some());
+        assert!(response.limit == 10);
+    }
+
+    #[tokio::test]
+    async fn test_with_cursor_payload() {
+        let payload = LambdaPayload {
+            cursor: Some("76-854-0095".to_string()),
+            limit: Some(10),
+        };
+        let event = LambdaEvent {
+            payload,
+            context: mock_context(),
+        };
+
+        let response = function_handler(event).await.unwrap();
+        assert!(response.next_cursor.is_none() || response.next_cursor.is_some());
+        assert!(response.limit == 10);
     }
 }
