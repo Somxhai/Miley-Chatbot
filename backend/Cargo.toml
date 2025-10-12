@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-axum = "0.8.4"
+axum = {version="0.8.4", features=["macros"]}
 axum-server = "0.7.2"
 dotenv = "0.15.0"
 thiserror = "2.0.16"
@@ -16,6 +16,7 @@ shared = { path="./shared"}
 deltalake = {version= "0.28.1", features = ["s3", "datafusion"]}
 serde_json = "1.0.145"
 serde = "1.0.228"
+sea-orm = {version="1.1.17", features = [ "with-chrono", "with-json", "macros", "runtime-tokio-native-tls", "sqlx-postgres"]}
 
 [workspace]
 members = ["ingestion", "shared"]

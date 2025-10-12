@@ -4,18 +4,24 @@ use axum::Router;
 use dotenv::dotenv;
 use tracing::{error, info};
 
-use crate::route::product::product_routes;
+use crate::{app::create_app_state, route::product::product_routes};
 
-mod error;
+pub mod app;
+pub mod error;
+pub mod model;
 mod route;
 
 #[tokio::main]
 async fn main() {
     deltalake::aws::register_handlers(None);
     tracing_subscriber::fmt::init();
+    #[cfg(debug_assertions)]
     dotenv().ok();
 
-    let app = Router::new().nest("/product", product_routes());
+    let app_state = create_app_state().await.expect("State can not be created");
+    let app = Router::new()
+        .nest("/product", product_routes())
+        .with_state(app_state);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], 3200));
 
