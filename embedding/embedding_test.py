@@ -161,14 +161,3 @@ while True:
 
 # # Optional but recommended for Thai input in this session:
 # chcp 65001 | Out-Null
-
-# docker run --rm -it `
-#   --network milvus `
-#   -e MILVUS_HOST=standalone `
-#   -e MILVUS_PORT=19530 `
-#   -e EMB_URL=http://embeddings `
-#   -e MODEL_ID=intfloat/multilingual-e5-small `
-#   -e PYTHONUTF8=1 `
-#   -v ${PWD}:/app `
-#   -w /app `
-#   python:3.11-slim bash -lc "pip install -q 'pymilvus>=2.4,<2.7' requests && python milvus_insert_test.py"
