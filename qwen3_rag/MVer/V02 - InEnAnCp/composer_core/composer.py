@@ -9,16 +9,24 @@ import torch
 # สมมติว่า qwen3_core.utils อยู่ใน path ที่ import ได้
 from qwen3_core.utils import load_qwen, generate_text
 
-# -------- 1. Pydantic Schemas (Input) --------
-class Entity(BaseModel):
-    type: str
+
+# -------- 1) Pydantic Schemas (ตามสเปกใหม่, ผ่อนกฎ, ยอมรับค่าเกิน) --------
+class _BaseModel(BaseModel):
+    class Config:
+        extra = "ignore"  # มีฟิลด์เกินมาก็ไม่พัง
+
+
+class Entity(_BaseModel):
+    # ไม่ล็อก enum ให้ตายตัว เพื่อไม่โยน 422 ง่าย ๆ
+    type: str  # "product_name" | "product_category" | "brand" | "size" | "pack_size" | ...
     value: str
     original_value: str
     confidence: float
     start_char: int
     end_char: int
 
-class FactsResult(BaseModel):
+
+class FactsResult(_BaseModel):
     product_id: str
     product_name: str
     category: str
@@ -27,41 +35,48 @@ class FactsResult(BaseModel):
     unit_price: float
     status: str
 
-class Facts(BaseModel):
-    source: str
-    topk: int
-    results: List[FactsResult]
 
-class InputData(BaseModel):
-    intent: str
+class Facts(_BaseModel):
+    source: str  # "e5"
+    topk: int
+    results: List[FactsResult] = []  # ว่างได้
+
+
+class InputData(_BaseModel):
+    intent: str  # "promotion" | "product_info" | "smalltalk" | "unknown"
     input_text: str
     confidence: float
-    entities: List[Entity]
-    timestamp: int
+    entities: List[Entity] = []      # ไม่มี entity ก็ไม่พัง
+    timestamp: int                   # client ส่งเป็น "seconds" ตามสเปก (แต่ถ้าเป็น ms เราจะ normalize ภายนอก)
     details: Optional[Any] = None
     facts: Facts
 
-class ContextMessage(BaseModel):
-    speaker: Literal["Customer", "Bot"]
+
+class ContextMessage(_BaseModel):
+    speaker: Literal["Customer", "Bot"]  # ตามสเปก
     text: str
-    timestamp: int
+    timestamp: int  # seconds (ถ้า ms จะปรับภายนอก)
 
-class Context(BaseModel):
-    messages: List[ContextMessage]
-    context_size: int
 
-class Metadata(BaseModel):
+class Context(_BaseModel):
+    messages: List[ContextMessage] = []
+    context_size: int = 0
+
+
+class Metadata(_BaseModel):
     message_id: str
-    received_at: int
+    received_at: int  # ms
     e5_status: int
 
-class ComposerRequest(BaseModel):
+
+class ComposerRequest(_BaseModel):
     user_id: str
     input: InputData
     context: Context
     metadata: Metadata
 
-# -------- 2. System Prompt (ใช้ triple single quotes กันชน) --------
+
+# -------- 2) System Prompt --------
 DEFAULT_SYSTEM_PROMPT = '''
 You are a helpful, polite, and natural-sounding AI assistant for a retail store.
 Your ONLY task is to compose ONE concise answer in **Thai** based strictly on the "Evidence" and "Conversation History".
@@ -77,9 +92,10 @@ OUTPUT RULES (read carefully):
 9) OUTPUT MUST NOT include anything else before or after the $...$ line. No extra explanations, no English, no meta text.
 
 Return exactly one Thai sentence/paragraph inside $...$ and nothing else.
-'''
+'''.strip()
 
-# -------- 3. Config --------
+
+# -------- 3) Config --------
 @dataclass
 class ComposerGenerateConfig:
     max_new_tokens: int = 384
@@ -88,9 +104,9 @@ class ComposerGenerateConfig:
     repetition_penalty: float = 1.05
     seed: Optional[int] = 42
 
-# -------- 4. Core Composer Class --------
-class Qwen3Composer:
 
+# -------- 4) Core Composer --------
+class Qwen3Composer:
     def __init__(
         self,
         model_name: str,
@@ -113,11 +129,11 @@ class Qwen3Composer:
 
             print(f"[Qwen3Composer] Loading tokenizer and model: {model_name}...")
             self.tokenizer, self.model = load_qwen(model_name, hf_token=hf_token)
-            print(f"[Qwen3Composer] Model loaded.")
+            print("[Qwen3Composer] Model loaded.")
         else:
             self.tokenizer, self.model = tokenizer, model
 
-    # ---------- Utility: Compose deterministic answer from facts for fallback ----------
+    # ---------- Fallback จาก facts ----------
     def _compose_from_facts(self, intent: str, facts: Facts) -> Optional[str]:
         items = facts.results if facts and facts.results else []
         if intent == "smalltalk":
@@ -127,14 +143,14 @@ class Qwen3Composer:
                 return "ขออภัยค่ะ ตอนนี้ยังไม่พบโปรโมชันหรือรายการสินค้าที่เกี่ยวข้อง"
             return None
 
-        picks = items[:2]  # กระชับ
+        picks = items[:2]
         parts = []
         for it in picks:
             stock_status = "สินค้าหมด" if it.stock_quantity == 0 else f"ราคา {it.unit_price:.0f} บาท"
             parts.append(f"{it.product_name} {stock_status}")
 
         if intent == "promotion":
-            return "รายการขนมที่มีโปรตอนนี้ ได้แก่ " + " และ ".join(parts) + " ค่ะ"
+            return "รายการสินค้าที่เกี่ยวข้อง ได้แก่ " + " และ ".join(parts) + " ค่ะ"
         if intent == "product_info":
             return "ข้อมูลสินค้าตามที่ค้นหา ได้แก่ " + " และ ".join(parts) + " ค่ะ"
         return "ข้อมูลสินค้าที่เกี่ยวข้อง ได้แก่ " + " และ ".join(parts) + " ค่ะ"
@@ -145,16 +161,13 @@ class Qwen3Composer:
         cfg["do_sample"] = cfg["temperature"] > 1e-5
         text, _ms = generate_text(self.model, self.tokenizer, prompt, cfg)
 
-        # กันกรณีโมเดล echo prompt
         if text.startswith(prompt):
             text = text[len(prompt):]
-        # กัน token ปิดของบาง template
         text = text.split("<|im_end|>")[0].strip()
         return text
 
-    # ---------- Prompt builder ----------
+    # ---------- Prompt ----------
     def _build_prompt(self, request: ComposerRequest) -> str:
-        # ใช้ structure ชัด ๆ ให้โมเดลเข้าใจง่าย
         lines = [self.system_prompt, ""]
         lines.append("## Conversation History")
         if request.context and request.context.messages:
@@ -180,11 +193,8 @@ class Qwen3Composer:
 
     # ---------- Robust $...$ parser ----------
     def _parse_answer(self, raw_text: str) -> Optional[str]:
-        # ดึงทุกคู่ $...$ แล้วคัดอันที่ "ดูเป็นคำตอบจริง"
-        # เกณฑ์: มีอักษรไทย >= 1 ตัว, ไม่ใช่ค่าว่าง/ช่องว่าง, กรอง meta/อังกฤษ
         if not raw_text:
             return None
-
         cleaned = raw_text.strip()
         matches = re.findall(r"\$(.+?)\$", cleaned, flags=re.DOTALL)
         if not matches:
@@ -204,13 +214,9 @@ class Qwen3Composer:
 
         if not candidates:
             return None
-
-        best = max(candidates, key=lambda s: len(s))
-        return best.strip()
+        return max(candidates, key=len).strip()
 
     def run(self, request: ComposerRequest) -> str:
-        # Pipeline:
-        # 1) Build prompt -> 2) Generate -> 3) Parse $...$ -> 4) Fallback from facts -> 5) Last-resort Thai line
         prompt = self._build_prompt(request)
         answer_text = self._gen(prompt)
 
@@ -218,7 +224,7 @@ class Qwen3Composer:
         if parsed:
             return parsed
 
-        print("[Qwen3Composer WARNING] Model failed to produce a valid $...$ answer. Using fallback.")
+        # Fallback
         try:
             fact_based = self._compose_from_facts(
                 request.input.intent if request and request.input else "",
@@ -230,11 +236,10 @@ class Qwen3Composer:
         if fact_based and fact_based.strip() and fact_based.strip() != "$":
             return fact_based.strip()
 
-        # Last resort: เลือกบรรทัดไทยแรกที่ดูเหมือนคำตอบ
+        # Last resort: บรรทัดไทยแรก
         for line in (answer_text or "").splitlines():
             line = line.strip()
             if re.search(r"[\u0E00-\u0E7F]", line) and line not in ("$",):
                 return line.strip("$ ").strip()
 
-        print(f"[Qwen3Composer ERROR] Fallback failed. Raw model output: {answer_text}")
         return "ขออภัยค่ะ เกิดข้อผิดพลาดในการประมวลผลคำตอบ (code: P1)"

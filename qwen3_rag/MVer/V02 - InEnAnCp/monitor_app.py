@@ -1,3 +1,4 @@
+# monitor_app.py
 import time
 import uvicorn
 import httpx
@@ -8,13 +9,16 @@ MONITOR_PORT = 8006
 NLU_BASE = "http://localhost:8000"
 COMP_BASE = "http://localhost:8002"
 
-app = FastAPI(title="Qwen3 Monitor", description="Dashboard for NLU & Composer")
+def now_ms() -> int:
+    return int(time.time() * 1000)
+
+app = FastAPI(title="Qwen3 Monitor", description="Dashboard for NLU & Composer (ms timestamps)")
 
 
 @app.get("/api/summary")
 async def summary():
     async with httpx.AsyncClient(timeout=4.0) as client:
-        out = {"generated_at": int(time.time()), "services": {}}
+        out = {"generated_at": now_ms(), "services": {}}
         for key, base in [("nlu_api", NLU_BASE), ("composer_api", COMP_BASE)]:
             svc = {"reachable": True, "health": None, "stats": None, "error": None}
             try:
@@ -81,7 +85,7 @@ async def index():
     <header>
       <div>
         <h1>Qwen3 Monitor</h1>
-        <div class="sub">Status for NLU (8000) & Composer (8002) — this page on 8006</div>
+        <div class="sub">Status for NLU (8000) & Composer (8002) — this page on 8006 (timestamps in ms)</div>
       </div>
       <div class="actions">
         <button id="btnRefresh">Refresh</button>
@@ -93,7 +97,7 @@ async def index():
       <section class="card" id="card-nlu">
         <div class="row">
           <h2 class="title">NLU API</h2>
-          <span id="nlu-badge" class="tag warn">loading…</span>
+        <span id="nlu-badge" class="tag warn">loading…</span>
         </div>
         <div class="kvs" id="nlu-kv"></div>
         <div class="hr"></div>
@@ -135,7 +139,7 @@ function kv(el, health){
   const html = `
     <div><b>model</b>: <span class="mono">${health.model_name||"-"}</span></div>
     ${health.callback_set !== undefined ? `<div><b>callback</b>: <span class="mono">${health.callback_set ? "set" : "not set"}</span></div>` : ""}
-    <div><b>uptime</b>: <span class="mono">${health.uptime_sec||0}s</span></div>
+    <div><b>uptime</b>: <span class="mono">${health.uptime_ms||0} ms</span></div>
     <div><b>requests</b>: <span class="mono">${(health.counters&&health.counters.requests)||0}</span>
         • <b>errors</b>: <span class="mono">${(health.counters&&health.counters.errors)||0}</span></div>
     <div><b>latency</b>: <span class="mono">avg ${lat.avg||0} ms</span>
@@ -150,11 +154,10 @@ function renderRequests(el, stats, isNLU){
   const items = (stats && stats.recent_requests) ? stats.recent_requests : [];
   if(!items.length){ el.innerHTML = "<div class='sub'>No recent requests</div>"; return; }
 
-  // table head
   let html = `<table>
     <thead>
       <tr>
-        <th>Time</th>
+        <th>Time (ms epoch)</th>
         <th>Status</th>
         <th>Latency</th>
         ${isNLU ? "<th>Callback</th>" : ""}
@@ -164,7 +167,7 @@ function renderRequests(el, stats, isNLU){
     <tbody>`;
 
   for(const it of items){
-    const t = new Date((it.start_ms||0)).toLocaleString();
+    const t = it.start_ms || 0;
     const st = it.status === "ok" ? `<span class="status-ok">ok</span>` : `<span class="status-error">${it.status||"error"}</span>`;
     const lat = (it.latency_ms!=null ? it.latency_ms + " ms" : "-");
     let cb = "";
@@ -178,7 +181,7 @@ function renderRequests(el, stats, isNLU){
     const respJson  = JSON.stringify(it.response, null, 2);
 
     html += `<tr>
-      <td>${t}</td>
+      <td><span class="mono">${t}</span></td>
       <td>${st}</td>
       <td>${lat}</td>
       ${isNLU ? cb : ""}
@@ -208,7 +211,8 @@ async function load(){
     kv(document.getElementById("comp-kv"), comp.health);
     renderRequests(document.getElementById("comp-req"), comp.stats, false);
 
-    document.getElementById("ts").textContent = new Date((data.generated_at||0)*1000).toLocaleString();
+    // generated_at now already ms; no *1000
+    document.getElementById("ts").textContent = new Date(data.generated_at).toLocaleString();
   }catch(e){
     console.error(e);
   }

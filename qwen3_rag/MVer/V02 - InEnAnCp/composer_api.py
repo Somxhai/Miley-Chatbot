@@ -9,8 +9,64 @@ from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-# ---- Composer core (assumed importable) ----
-from composer_core.composer import Qwen3Composer, ComposerGenerateConfig, ComposerRequest
+# ใช้ Composer / Schemas จากไฟล์ composer.py (ตามสเปกใหม่)
+from composer import Qwen3Composer, ComposerGenerateConfig, ComposerRequest
+
+
+# ---------- Utils ----------
+def now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def perf_ms() -> float:
+    return time.perf_counter() * 1000
+
+
+def ensure_ms(ts: int) -> int:
+    """รับ seconds หรือ ms ก็ได้; คืนค่าเป็น ms 13 หลักเสมอ"""
+    try:
+        ts_int = int(ts)
+    except Exception:
+        return now_ms()
+    return ts_int * 1000 if ts_int < 1_000_000_000_000 else ts_int
+
+
+def ensure_s(ts: int) -> int:
+    """รับ seconds หรือ ms; คืนค่าเป็น seconds 10 หลัก (ใช้เก็บ/โชว์ฝั่ง context/history ถ้าต้องการ)"""
+    try:
+        ts_int = int(ts)
+    except Exception:
+        return int(time.time())
+    return ts_int // 1000 if ts_int >= 1_000_000_000_000 else ts_int
+
+
+def normalize_timestamps_in_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    แปลง timestamp ให้ปลอดภัย:
+    - input.timestamp: สเปกบอก seconds (ยอมรับ ms แล้วแปลง)
+    - context.messages[].timestamp: seconds (ยอมรับ ms แล้วแปลง)
+    - metadata.received_at: ms (ยอมรับ seconds แล้วแปลง)
+    """
+    p = dict(payload)  # shallow copy
+
+    # input.timestamp -> keep as seconds in payload copy (ถ้าจะใช้โชว์/เก็บ)
+    if isinstance(p.get("input"), dict):
+        if "timestamp" in p["input"]:
+            p["input"]["timestamp"] = ensure_s(p["input"]["timestamp"])
+
+    # context.messages[].timestamp -> seconds
+    if isinstance(p.get("context"), dict):
+        msgs = p["context"].get("messages", [])
+        if isinstance(msgs, list):
+            for m in msgs:
+                if isinstance(m, dict) and "timestamp" in m:
+                    m["timestamp"] = ensure_s(m["timestamp"])
+
+    # metadata.received_at -> ms
+    if isinstance(p.get("metadata"), dict) and "received_at" in p["metadata"]:
+        p["metadata"]["received_at"] = ensure_ms(p["metadata"]["received_at"])
+
+    return p
 
 
 # ---------- Config ----------
@@ -19,7 +75,7 @@ HF_TOKEN = os.environ.get("HF_TOKEN")
 GEN_CONFIG = ComposerGenerateConfig(temperature=0.3, max_new_tokens=384, top_p=0.9, seed=42)
 
 # ---------- In-memory metrics / logs ----------
-START_TIME = time.time()
+START_TIME_MS = now_ms()
 REQUEST_SEQ = 0
 
 TOTAL_COUNT = 0
@@ -29,13 +85,6 @@ MAX_LAT_MS = 0.0
 MIN_LAT_MS = None
 
 RECENT_REQUESTS = deque(maxlen=200)
-
-
-def now_ms():
-    return int(time.time() * 1000)
-
-def perf_ms():
-    return time.perf_counter() * 1000
 
 
 # ---------- Load model ----------
@@ -51,7 +100,7 @@ except Exception as e:
 
 
 # ---------- App ----------
-app = FastAPI(title="Qwen3 Answer Composer API", description="Compose answers from NLU/Facts/Context")
+app = FastAPI(title="Qwen3 Answer Composer API", description="Timestamps: input/context=seconds, metadata.received_at=ms")
 
 app.add_middleware(
     CORSMiddleware,
@@ -66,7 +115,7 @@ app.add_middleware(
 class ComposerResponse(BaseModel):
     user_id: str
     answer_text: str
-    timestamp: int
+    timestamp: int  # ms (เวลาตอบกลับ)
 
 
 def _record_metrics(lat_ms: float, is_error: bool):
@@ -89,19 +138,22 @@ async def generate_answer(request: ComposerRequest, response: Response):
     req_id = REQUEST_SEQ
     t0 = perf_ms()
 
-    # capture input payload for logs
+    # normalize สำเนา payload เพื่อ log/trace ให้เป็นไปตามสเปก
     try:
         input_payload = request.dict()
     except Exception:
-        # in case pydantic model has nested non-serializable fields
         input_payload = {"_repr": str(request)}
+    normalized_payload = normalize_timestamps_in_payload(input_payload)
+
+    # reply_ts ใช้ ms เสมอ (จาก input.timestamp ถ้ามี; ถ้าเป็น seconds จะแปลงเป็น ms)
+    reply_ts = ensure_ms(input_payload.get("input", {}).get("timestamp") or now_ms())
 
     log_entry: Dict[str, Any] = {
         "req_id": req_id,
         "start_ms": now_ms(),
         "status": "processing",
         "latency_ms": None,
-        "input": input_payload,
+        "input": normalized_payload,
         "response": None,
     }
     RECENT_REQUESTS.appendleft(log_entry)
@@ -109,9 +161,9 @@ async def generate_answer(request: ComposerRequest, response: Response):
     if composer_engine is None:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         out = ComposerResponse(
-            user_id=request.user_id,
+            user_id=input_payload.get("user_id", ""),
             answer_text="Service is temporarily unavailable.",
-            timestamp=request.input.timestamp,
+            timestamp=reply_ts,
         )
         lat = perf_ms() - t0
         log_entry["status"] = "error"
@@ -122,13 +174,14 @@ async def generate_answer(request: ComposerRequest, response: Response):
         return out
 
     try:
+        # ส่ง pydantic object ให้ engine ตามเดิม
         answer_text = composer_engine.run(request)
         if not answer_text or not answer_text.strip():
             response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
             out = ComposerResponse(
-                user_id=request.user_id,
+                user_id=input_payload.get("user_id", ""),
                 answer_text="Internal error (empty generation).",
-                timestamp=request.input.timestamp,
+                timestamp=reply_ts,
             )
             lat = perf_ms() - t0
             log_entry["status"] = "error"
@@ -139,9 +192,9 @@ async def generate_answer(request: ComposerRequest, response: Response):
             return out
 
         out = ComposerResponse(
-            user_id=request.user_id,
+            user_id=input_payload.get("user_id", ""),
             answer_text=answer_text.strip(),
-            timestamp=request.input.timestamp,
+            timestamp=reply_ts,
         )
         lat = perf_ms() - t0
         log_entry["status"] = "ok"
@@ -153,9 +206,9 @@ async def generate_answer(request: ComposerRequest, response: Response):
     except Exception as e:
         response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
         out = ComposerResponse(
-            user_id=request.user_id,
+            user_id=input_payload.get("user_id", ""),
             answer_text=f"Internal error: {str(e)}",
-            timestamp=request.input.timestamp,
+            timestamp=reply_ts,
         )
         lat = perf_ms() - t0
         log_entry["status"] = "error"
@@ -174,7 +227,7 @@ async def health():
         "ok": composer_engine is not None,
         "model_loaded": composer_engine is not None,
         "model_name": MODEL_NAME,
-        "uptime_sec": int(time.time() - START_TIME),
+        "uptime_ms": now_ms() - START_TIME_MS,
         "counters": {"requests": TOTAL_COUNT, "errors": ERROR_COUNT},
         "latency_ms": {
             "avg": round(avg_ms, 2),
