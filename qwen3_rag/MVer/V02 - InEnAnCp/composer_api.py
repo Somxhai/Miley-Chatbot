@@ -1,86 +1,204 @@
 # composer_api.py
 import os
+import time
 import uvicorn
-from fastapi import FastAPI, Response, status
-from pydantic import BaseModel
-from typing import Optional
+from collections import deque
+from typing import Optional, Dict, Any
 
-# สมมติว่า qwen3_core และ composer_core อยู่ใน path ที่ import ได้
+from fastapi import FastAPI, Response, status
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+# ---- Composer core (assumed importable) ----
 from composer_core.composer import Qwen3Composer, ComposerGenerateConfig, ComposerRequest
 
-# --- 1. การตั้งค่าและโหลดโมเดล (Global Scope) ---
 
+# ---------- Config ----------
 MODEL_NAME = os.environ.get("COMPOSER_MODEL_NAME", "Qwen/Qwen3-4B-Instruct-2507")
 HF_TOKEN = os.environ.get("HF_TOKEN")
+GEN_CONFIG = ComposerGenerateConfig(temperature=0.3, max_new_tokens=384, top_p=0.9, seed=42)
 
-# Config สำหรับ Composer (โทนธรรมชาติ แต่ยังคุมได้)
-GEN_CONFIG = ComposerGenerateConfig(
-    temperature=0.3,
-    max_new_tokens=384,
-    top_p=0.9,
-    seed=42,
-)
+# ---------- In-memory metrics / logs ----------
+START_TIME = time.time()
+REQUEST_SEQ = 0
 
+TOTAL_COUNT = 0
+ERROR_COUNT = 0
+TOTAL_LAT_MS = 0.0
+MAX_LAT_MS = 0.0
+MIN_LAT_MS = None
+
+RECENT_REQUESTS = deque(maxlen=200)
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+def perf_ms():
+    return time.perf_counter() * 1000
+
+
+# ---------- Load model ----------
 composer_engine: Optional[Qwen3Composer] = None
+LAST_ERROR: Optional[str] = None
 try:
-    print(f"Loading Composer model: {MODEL_NAME}...")
-    composer_engine = Qwen3Composer(
-        model_name=MODEL_NAME,
-        gen_cfg=GEN_CONFIG,
-        hf_token=HF_TOKEN,
-    )
-    print("Composer model loaded successfully. ✅")
+    print(f"Loading Composer model: {MODEL_NAME} ...")
+    composer_engine = Qwen3Composer(model_name=MODEL_NAME, gen_cfg=GEN_CONFIG, hf_token=HF_TOKEN)
+    print("Composer model loaded ✅")
 except Exception as e:
-    print(f"🚨 FATAL ERROR loading Composer model: {e}")
+    LAST_ERROR = f"FATAL load model: {e}"
+    print(f"🚨 {LAST_ERROR}")
 
-app = FastAPI(
-    title="Qwen3 Answer Composer API",
-    description="Endpoint for composing answers based on NLU, Facts, and Context."
+
+# ---------- App ----------
+app = FastAPI(title="Qwen3 Answer Composer API", description="Compose answers from NLU/Facts/Context")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:8006", "http://127.0.0.1:8006"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
-# --- 2. Pydantic Schema สำหรับ Output ---
+
+# ---------- Output schema ----------
 class ComposerResponse(BaseModel):
     user_id: str
     answer_text: str
     timestamp: int
 
-# --- 3. Endpoint Definition ---
+
+def _record_metrics(lat_ms: float, is_error: bool):
+    global TOTAL_COUNT, ERROR_COUNT, TOTAL_LAT_MS, MAX_LAT_MS, MIN_LAT_MS
+    TOTAL_COUNT += 1
+    if is_error:
+        ERROR_COUNT += 1
+    TOTAL_LAT_MS += lat_ms
+    if lat_ms > MAX_LAT_MS:
+        MAX_LAT_MS = lat_ms
+    if MIN_LAT_MS is None or lat_ms < MIN_LAT_MS:
+        MIN_LAT_MS = lat_ms
+
+
+# ---------- Endpoints ----------
 @app.post("/composer/generate", response_model=ComposerResponse)
 async def generate_answer(request: ComposerRequest, response: Response):
-    # Accepts NLU, Facts, and Context, and returns a composed answer.
+    global REQUEST_SEQ, LAST_ERROR
+    REQUEST_SEQ += 1
+    req_id = REQUEST_SEQ
+    t0 = perf_ms()
+
+    # capture input payload for logs
+    try:
+        input_payload = request.dict()
+    except Exception:
+        # in case pydantic model has nested non-serializable fields
+        input_payload = {"_repr": str(request)}
+
+    log_entry: Dict[str, Any] = {
+        "req_id": req_id,
+        "start_ms": now_ms(),
+        "status": "processing",
+        "latency_ms": None,
+        "input": input_payload,
+        "response": None,
+    }
+    RECENT_REQUESTS.appendleft(log_entry)
+
     if composer_engine is None:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-        return ComposerResponse(
+        out = ComposerResponse(
             user_id=request.user_id,
-            answer_text="ขออภัยค่ะ ขณะนี้ระบบขัดข้อง โปรดลองใหม่อีกครั้ง",
+            answer_text="Service is temporarily unavailable.",
             timestamp=request.input.timestamp,
         )
+        lat = perf_ms() - t0
+        log_entry["status"] = "error"
+        log_entry["latency_ms"] = round(lat, 2)
+        log_entry["response"] = out.dict()
+        LAST_ERROR = "Composer model unavailable"
+        _record_metrics(log_entry["latency_ms"], is_error=True)
+        return out
 
     try:
         answer_text = composer_engine.run(request)
-
-        # กัน null/ว่าง แบบกันตาย
         if not answer_text or not answer_text.strip():
             response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
-            return ComposerResponse(
+            out = ComposerResponse(
                 user_id=request.user_id,
-                answer_text="ขออภัยค่ะ เกิดข้อผิดพลาดในการประมวลผลคำตอบ (code: P1-empty)",
+                answer_text="Internal error (empty generation).",
                 timestamp=request.input.timestamp,
             )
+            lat = perf_ms() - t0
+            log_entry["status"] = "error"
+            log_entry["latency_ms"] = round(lat, 2)
+            log_entry["response"] = out.dict()
+            LAST_ERROR = "Empty answer"
+            _record_metrics(log_entry["latency_ms"], is_error=True)
+            return out
 
-        return ComposerResponse(
+        out = ComposerResponse(
             user_id=request.user_id,
             answer_text=answer_text.strip(),
-            timestamp=request.input.timestamp,  # ยึด timestamp จาก input
-        )
-    except Exception as e:
-        response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
-        return ComposerResponse(
-            user_id=request.user_id,
-            answer_text=f"ขออภัยค่ะ เกิดข้อผิดพลาดภายใน: {str(e)}",
             timestamp=request.input.timestamp,
         )
+        lat = perf_ms() - t0
+        log_entry["status"] = "ok"
+        log_entry["latency_ms"] = round(lat, 2)
+        log_entry["response"] = out.dict()
+        _record_metrics(log_entry["latency_ms"], is_error=False)
+        return out
 
-# --- 4. Main Entry Point ---
+    except Exception as e:
+        response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+        out = ComposerResponse(
+            user_id=request.user_id,
+            answer_text=f"Internal error: {str(e)}",
+            timestamp=request.input.timestamp,
+        )
+        lat = perf_ms() - t0
+        log_entry["status"] = "error"
+        log_entry["latency_ms"] = round(lat, 2)
+        log_entry["response"] = out.dict()
+        LAST_ERROR = str(e)
+        _record_metrics(log_entry["latency_ms"], is_error=True)
+        return out
+
+
+@app.get("/health")
+async def health():
+    avg_ms = (TOTAL_LAT_MS / TOTAL_COUNT) if TOTAL_COUNT > 0 else 0.0
+    return {
+        "service": "composer_api",
+        "ok": composer_engine is not None,
+        "model_loaded": composer_engine is not None,
+        "model_name": MODEL_NAME,
+        "uptime_sec": int(time.time() - START_TIME),
+        "counters": {"requests": TOTAL_COUNT, "errors": ERROR_COUNT},
+        "latency_ms": {
+            "avg": round(avg_ms, 2),
+            "max": round(MAX_LAT_MS, 2),
+            "min": round(MIN_LAT_MS or 0.0, 2),
+        },
+        "last_error": LAST_ERROR,
+    }
+
+
+@app.get("/stats")
+async def stats():
+    avg_ms = (TOTAL_LAT_MS / TOTAL_COUNT) if TOTAL_COUNT > 0 else 0.0
+    return {
+        "recent_requests": list(RECENT_REQUESTS),
+        "summary": {
+            "requests": TOTAL_COUNT,
+            "errors": ERROR_COUNT,
+            "avg_latency_ms": round(avg_ms, 2),
+            "max_latency_ms": round(MAX_LAT_MS, 2),
+            "min_latency_ms": round(MIN_LAT_MS or 0.0, 2),
+        },
+    }
+
+
 if __name__ == "__main__":
     uvicorn.run("composer_api:app", host="0.0.0.0", port=8002, log_level="info", reload=True)
