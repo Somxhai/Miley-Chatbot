@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 # ใช้ Composer / Schemas จากไฟล์ composer.py (ตามสเปกใหม่)
-from composer import Qwen3Composer, ComposerGenerateConfig, ComposerRequest
+from composer_core.composer import Qwen3Composer, ComposerGenerateConfig, ComposerRequest
 
 
 # ---------- Utils ----------
