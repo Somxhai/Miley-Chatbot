@@ -254,4 +254,4 @@ async def stats():
 
 
 if __name__ == "__main__":
-    uvicorn.run("composer_api:app", host="0.0.0.0", port=8002, log_level="info", reload=True)
+    uvicorn.run("composer_api:app", host="0.0.0.0", port=8002, log_level="info", reload=False)

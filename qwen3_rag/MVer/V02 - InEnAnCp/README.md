@@ -5,8 +5,6 @@
 
 ## Overview
 
-ชุดนี้คือ 3 services หลัก + 1 dashboard:
-
 1. **NLU API (port 8000)**
 
    * รับข้อความจาก user
@@ -40,19 +38,19 @@
 Hardware / template ที่ใช้:
 
 ```txt
-GPU:         A40 48GB
-Template:    Runpod Pytorch 2.4.0
-Container Disk: 50 GB
-Volume Disk:    5 GB
+GPU:                A40 48GB
+Template:           Runpod Pytorch 2.4.0
+Container Disk:     50 GB
+Volume Disk:        5 GB
 HTTP Ports exposed: 8888,8000,8002,8004,8006
-TCP Ports exposed: 22
+TCP Ports exposed:  22
 ```
 
 ---
 
 ## 1. Prepare environment
 
-เข้าไปใน container แล้ว cd เข้าโปรเจกต์
+อัพโหลดและติดตั้งไฟล์ผ่าน Jupyter Notebook แล้ว terminal cd เข้าโปรเจกต์
 
 ```bash
 cd "workspace/V02 - InEnAnCp"
@@ -64,11 +62,11 @@ cd "workspace/V02 - InEnAnCp"
 pip install -r requirements.txt
 ```
 
-ตั้งค่า env ที่ต้องใช้ (สำคัญมาก)
+ตั้งค่า env ที่ต้องใช้
 
 ```bash
 export HF_TOKEN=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
-export CALLBACK_URL="https://dc01.phattharaphum.com/nlp-webhook"
+export CALLBACK_URL="https://dc01.phattharaphum.com/nlp-webhook"      
 ```
 
 อธิบาย:
@@ -109,7 +107,7 @@ python monitor_app.py
 * Composer API
   `https://[Pod id]-8002.proxy.runpod.net/`
 
-(แทน `[Pod id]` ด้วยค่า pod_id จริงของคุณจาก RunPod)
+(แทน `[Pod id]` ด้วยค่า pod_id จริงจาก RunPod)
 
 ---
 
@@ -445,7 +443,7 @@ https://[Pod id]-8006.proxy.runpod.net/
 
 ## 7. Cleaning up model cache (ถ้า storage เต็ม)
 
-ฮาร์ดแวร์ RunPod disk มันไม่ได้เยอะมาก โดยเฉพาะถ้าคุณโหลดโมเดลหลายรอบ HuggingFace cache จะบวม
+ฮาร์ดแวร์ RunPod disk มันไม่ได้เยอะมาก โดยเฉพาะถ้าคุณโหลดโมเดลหลายรอบ HuggingFace cache จะเยอะมาก
 วิธีเคลียร์:
 
 เช็คขนาด cache:

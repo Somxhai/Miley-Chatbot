@@ -23,15 +23,26 @@ async def summary():
             svc = {"reachable": True, "health": None, "stats": None, "error": None}
             try:
                 h = await client.get(f"{base}/health")
-                svc["health"] = h.json()
+                # Ensure we get a 200 OK even if model is loading
+                if h.status_code == 200:
+                    svc["health"] = h.json()
+                else:
+                    # Handle 503 during startup if any
+                    svc["reachable"] = True 
+                    svc["health"] = {"model_loaded": False, "ok": False}
             except Exception as e:
                 svc["reachable"] = False
                 svc["error"] = f"health error: {e}"
-            try:
-                s = await client.get(f"{base}/stats")
-                svc["stats"] = s.json()
-            except Exception as e:
-                svc["error"] = f"stats error: {e}"
+            
+            # Only try stats if health was reachable
+            if svc["reachable"]:
+                try:
+                    s = await client.get(f"{base}/stats")
+                    if s.status_code == 200:
+                        svc["stats"] = s.json()
+                except Exception as e:
+                    svc["error"] = f"stats error: {e}"
+            
             out["services"][key] = svc
         return JSONResponse(out)
 
@@ -59,6 +70,7 @@ async def index():
     button{background:#1f2937;color:var(--txt);border:none;border-radius:10px;padding:8px 12px;cursor:pointer}
     button:hover{filter:brightness(1.1)}
     .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+    @media(max-width: 900px){ .grid{grid-template-columns:1fr} }
     .card{background:var(--card);border-radius:14px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
     .row{display:flex;justify-content:space-between;align-items:center}
     .title{font-size:22px;margin:0}
@@ -68,15 +80,22 @@ async def index():
     .warn{background:rgba(245,158,11,.18);color:var(--warn)}
     .kvs{margin-top:8px;font-size:14px;line-height:1.6}
     .kvs .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#cbd5e1}
+    .kvs .sub-text{color:var(--muted);font-size:0.9em}
     .hr{height:1px;background:var(--line);margin:12px 0}
-    table{width:100%;border-collapse:collapse;font-size:13px}
-    th,td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}
+    table{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed;}
+    th,td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left;word-wrap:break-word;}
     th{color:#cbd5e1}
+    th:nth-child(1), td:nth-child(1) { width: 15%; } /* Time */
+    th:nth-child(2), td:nth-child(2) { width: 10%; } /* Status */
+    th:nth-child(3), td:nth-child(3) { width: 18%; } /* Latency */
+    th:nth-child(4) { width: 20%; } /* Callback (if NLU) */
+    th:nth-child(5) { width: 37%; } /* Details (if NLU) */
     .status-ok{color:var(--ok);font-weight:600}
     .status-error{color:var(--bad);font-weight:600}
+    .status-neutral{color:var(--muted);font-weight:400}
     details{background:#0f172a;border-radius:10px;padding:8px;margin:6px 0}
     summary{cursor:pointer;color:#cbd5e1}
-    pre{white-space:pre-wrap;word-break:break-word;margin:6px 0}
+    pre{white-space:pre-wrap;word-break:break-word;margin:6px 0;font-size:12px;}
     footer{margin-top:20px;color:var(--muted);font-size:12px}
   </style>
 </head>
@@ -103,7 +122,7 @@ async def index():
         <div class="hr"></div>
         <div>
           <h3 style="margin:0 0 8px">Recent Requests</h3>
-          <div id="nlu-req"></div>
+          <div id="nlu-req" style="overflow-x:auto;"></div>
         </div>
       </section>
 
@@ -116,7 +135,7 @@ async def index():
         <div class="hr"></div>
         <div>
           <h3 style="margin:0 0 8px">Recent Requests</h3>
-          <div id="comp-req"></div>
+          <div id="comp-req" style="overflow-x:auto;"></div>
         </div>
       </section>
     </div>
@@ -127,19 +146,47 @@ async def index():
 <script>
 let timer=null;
 
-function badge(el, ok, reachable){
-  if(!reachable){ el.className="tag bad"; el.textContent="DOWN"; return; }
-  el.className = "tag " + (ok ? "ok" : "bad");
-  el.textContent = ok ? "OK" : "ERROR";
+/** ✅ 1. Udpated badge logic */
+function badge(el, health, reachable){
+  if(!reachable){ 
+    el.className="tag bad"; 
+    el.textContent="DOWN"; 
+    return; 
+  }
+  if (!health) {
+    el.className="tag bad"; 
+    el.textContent="ERROR"; 
+    return;
+  }
+  // health is present
+  if (health.model_loaded === true) {
+     el.className="tag ok"; 
+     el.textContent="OK";
+  } else if (health.model_loaded === false) {
+     el.className="tag warn"; 
+     el.textContent="LOADING...";
+  } else {
+     // Fallback for older health check
+     el.className = "tag " + (health.ok ? "ok" : "bad");
+     el.textContent = health.ok ? "OK" : "ERROR";
+  }
 }
 
 function kv(el, health){
   if(!health){ el.textContent = "No health data"; return; }
+  
+  /** ✅ 4. Uptime in seconds */
+  let upt = "-";
+  if (health.uptime_ms) {
+    const s = (health.uptime_ms / 1000).toFixed(1);
+    upt = `${s} s <span class="sub-text">(${health.uptime_ms} ms)</span>`;
+  }
+  
   const lat = health.latency_ms || {};
   const html = `
     <div><b>model</b>: <span class="mono">${health.model_name||"-"}</span></div>
     ${health.callback_set !== undefined ? `<div><b>callback</b>: <span class="mono">${health.callback_set ? "set" : "not set"}</span></div>` : ""}
-    <div><b>uptime</b>: <span class="mono">${health.uptime_ms||0} ms</span></div>
+    <div><b>uptime</b>: <span class="mono">${upt}</span></div>
     <div><b>requests</b>: <span class="mono">${(health.counters&&health.counters.requests)||0}</span>
         • <b>errors</b>: <span class="mono">${(health.counters&&health.counters.errors)||0}</span></div>
     <div><b>latency</b>: <span class="mono">avg ${lat.avg||0} ms</span>
@@ -157,7 +204,7 @@ function renderRequests(el, stats, isNLU){
   let html = `<table>
     <thead>
       <tr>
-        <th>Time (ms epoch)</th>
+        <th>Time</th>
         <th>Status</th>
         <th>Latency</th>
         ${isNLU ? "<th>Callback</th>" : ""}
@@ -168,22 +215,41 @@ function renderRequests(el, stats, isNLU){
 
   for(const it of items){
     const t = it.start_ms || 0;
+    
+    /** ✅ 2. Readable time */
+    const timeStr = new Date(t).toLocaleTimeString('en-US', { hour12: false });
+    
     const st = it.status === "ok" ? `<span class="status-ok">ok</span>` : `<span class="status-error">${it.status||"error"}</span>`;
-    const lat = (it.latency_ms!=null ? it.latency_ms + " ms" : "-");
+    
+    /** ✅ 3. Latency in seconds */
+    let lat = "-";
+    if (it.latency_ms != null) {
+      const s = (it.latency_ms / 1000).toFixed(2);
+      lat = `${s} s <span class="sub-text">(${it.latency_ms} ms)</span>`;
+    }
+
     let cb = "";
     if(isNLU){
       const c = it.callback || {};
       const s = c.status || "pending";
-      const tone = (s==="sent" ? "status-ok" : (s==="pending" ? "" : "status-error"));
-      cb = `<td><span class="${tone}">${s}</span>${c.status_code?` • ${c.status_code}`:""}${c.reason?` • ${c.reason}`:""}</td>`;
+      
+      /** ✅ 5. Callback 'skipped' fix */
+      let tone = "status-error"; // default red
+      if (s === "sent") { tone = "status-ok"; } // green
+      else if (s === "pending") { tone = ""; } // neutral
+      else if (s === "skipped") { tone = "status-neutral"; } // gray
+      // "failed" and "error" remain red
+      
+      cb = `<td><span class="${tone}">${s}</span>${c.status_code?` • ${c.status_code}`:""}${c.reason?`<details><summary>Reason</summary>${c.reason}</details>`:""}</td>`;
     }
+    
     const inputJson = JSON.stringify(it.input, null, 2);
     const respJson  = JSON.stringify(it.response, null, 2);
 
     html += `<tr>
-      <td><span class="mono">${t}</span></td>
+      <td><span class="mono" title="${t}">${timeStr}</span></td>
       <td>${st}</td>
-      <td>${lat}</td>
+      <td><span class="mono">${lat}</span></td>
       ${isNLU ? cb : ""}
       <td>
         <details><summary>Input</summary><pre>${inputJson}</pre></details>
@@ -203,11 +269,12 @@ async function load(){
     const nlu = data.services.nlu_api;
     const comp = data.services.composer_api;
 
-    badge(document.getElementById("nlu-badge"), nlu.health && nlu.health.ok, nlu.reachable);
+    /** ✅ 1. Pass full health object to badge */
+    badge(document.getElementById("nlu-badge"), nlu.health, nlu.reachable);
     kv(document.getElementById("nlu-kv"), nlu.health);
     renderRequests(document.getElementById("nlu-req"), nlu.stats, true);
 
-    badge(document.getElementById("comp-badge"), comp.health && comp.health.ok, comp.reachable);
+    badge(document.getElementById("comp-badge"), comp.health, comp.reachable);
     kv(document.getElementById("comp-kv"), comp.health);
     renderRequests(document.getElementById("comp-req"), comp.stats, false);
 
@@ -236,4 +303,6 @@ load(); startAuto();
     """)
 
 if __name__ == "__main__":
+    # Note: reload=True is fine for the monitor, 
+    # as it loads no models and starts instantly.
     uvicorn.run("monitor_app:app", host="0.0.0.0", port=MONITOR_PORT, log_level="info", reload=True)
