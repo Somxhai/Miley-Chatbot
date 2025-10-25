@@ -1,0 +1,4 @@
+rasa[transformers]==3.6.21
+torch==2.1.0
+pymilvus==2.2.12
+transformers==4.36.2
