@@ -1,0 +1,16 @@
+# Model & generation configs
+model_name: "Qwen/Qwen3-1.8B"  # Change to Qwen/Qwen3-7B if GPU allows
+
+nlu_generation:
+  temperature: 0.1          # 0.0–0.2 recommended for deterministic JSON
+  top_p: 0.9
+  max_new_tokens: 192
+  repetition_penalty: 1.0
+  seed: 42
+
+composer_generation:
+  temperature: 0.4          # 0.3–0.5 for natural Thai answers while staying safe
+  top_p: 0.9
+  max_new_tokens: 320
+  repetition_penalty: 1.02
+  seed: 42

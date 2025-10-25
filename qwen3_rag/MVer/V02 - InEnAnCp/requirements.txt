@@ -1,0 +1,13 @@
+# Core ML/Web frameworks
+fastapi
+uvicorn[standard]
+torch
+transformers
+accelerate
+orjson
+httpx
+flash-attn
+
+# Optional but recommended for performance/quantization
+bitsandbytes
+scipy
