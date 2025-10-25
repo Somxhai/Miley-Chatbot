@@ -40,13 +40,14 @@ DEFAULT_DEVELOPER_PROMPT = """
 # product_name: Specific product name (e.g., "นมถั่วเหลือง", "โค้ก")
 # product_category: General category (e.g., "กาแฟเย็น", "ขนมปัง")
 # brand: Brand name (e.g., "แลคตาซอย", "Coke")
-# size: Product size/volume (e.g., "1 ลิตร", "250 มล.", "ขนาดใหญ่")
+# size: Product size, volume, or price (e.g., "1 ลิตร", "250 มล.", "ขนาดใหญ่", "50 บาท", "ไม่เกิน 100")
 # pack_size: Pack count (e.g., "แพ็ก 6 กระป๋อง", "ยกลัง")
 
 # 3. Logic Rules
 # - PRIORITY: If text contains "โปร", "โปรโมชั่น", "ส่วนลด", "คูปอง", "ลดราคา", "แถม" -> intent is "promotion". Extract product entities if mentioned.
 # - If no promo words, but asks about a product -> intent is "product_info".
 # - Greetings or thanks only -> intent is "smalltalk".
+# - If a price or price limit is mentioned ("50 บาท", "ไม่เกิน 100"), extract it as "size".
 # - Ambiguous or context-dependent text ("เอาแบบเดิม") -> intent is "unknown".
 # - Emoji/sticker only -> "smalltalk" (if greeting) or "unknown".
 # - Extract *all* matching entities.
@@ -56,14 +57,14 @@ DEFAULT_DEVELOPER_PROMPT = """
 #  "intent": "product_info | promotion | smalltalk | unknown",
 #  "confidence": 0.0-1.0,
 #  "entities": [
-#    {
-#      "type": "product_name | product_category | brand | size | pack_size",
-#      "value": "string (normalized value, e.g., '1 ลิตร')",
-#      "original_value": "string (exact text span, e.g., '๑ ลิตร')",
-#      "confidence": 0.0-1.0,
-#      "start_char": int,
-#      "end_char": int
-#    }
+#   {
+#    "type": "product_name | product_category | brand | size | pack_size",
+#    "value": "string (normalized value, e.g., '1 ลิตร', '50 THB')",
+#    "original_value": "string (exact text span, e.g., '๑ ลิตร', '50 บาท')",
+#    "confidence": 0.0-1.0,
+#    "start_char": int,
+#    "end_char": int
+#   }
 #  ]
 # }
 # - "entities" must be [] if none are found.
@@ -173,13 +174,16 @@ class Qwen3NLU:
          4) Normalize schema to ensure required fields exist.
         """
         prompt = build_nlu_prompt(user_text, self.system_prompt, self.developer_prompt)
+        
+        # ✅ NOTE: This will use temperature=0.0 first (from api.py)
+        # This should be deterministic and not fail.
         out_text = self._gen(prompt)
         
         try:
-            # Attempt 1: Default temperature
+            # Attempt 1: Default temperature (which is 0.0)
             obj: NLUResult = extract_json(out_text)
         except Exception as e:
-            # Attempt 2: Retry with near-zero temperature for deterministic output
+            # Attempt 2: Retry with near-zero temperature (fallback)
             out_text_retry = self._gen(prompt, temperature=1e-5)
             try:
                 obj = extract_json(out_text_retry)

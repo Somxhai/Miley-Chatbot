@@ -35,6 +35,7 @@ def set_seed(seed: Optional[int] = None) -> None:
 
 def load_qwen(model_name: str, hf_token: Optional[str] = None):
     """
+    ✅ CHANGED: Optimized for A40 (bfloat16 + Flash Attention 2)
     Load Qwen tokenizer and model.
     - Uses GPU automatically if available (device_map='auto', dtype=float16/bfloat16), else CPU (float32).
     - Injects HF token when provided or found in HF_TOKEN env var.
@@ -44,18 +45,46 @@ def load_qwen(model_name: str, hf_token: Optional[str] = None):
     if token:
         common_kwargs["token"] = token
     
+    # ✅ --- START: Optimized device and dtype setup ---
     dtype = torch.float32
+    device = "cpu"
+    attn_impl = "eager" # Default fallback
+    
     if torch.cuda.is_available():
-        dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
-
+        device = "cuda:0" # Explicitly use the first GPU
+        if torch.cuda.is_bf16_supported():
+            # A40 supports bfloat16 and Flash Attention 2
+            dtype = torch.bfloat16 
+            attn_impl = "flash_attention_2"
+        else:
+            # Fallback for older GPUs
+            dtype = torch.float16
+            attn_impl = "sdpa" # Scaled Dot Product Attention (PyTorch 2.x default)
+    
+    print(f"Loading tokenizer: {model_name}")
     tokenizer = AutoTokenizer.from_pretrained(model_name, **common_kwargs)
+    
+    print(f"Loading model to {device} with dtype={dtype} and attn_impl={attn_impl}...")
     
     model = AutoModelForCausalLM.from_pretrained(
         model_name,
-        device_map="auto" if torch.cuda.is_available() else None,
+        device_map=device, # Pin model to the chosen device
         torch_dtype=dtype,
+        attn_implementation=attn_impl, # Use Flash Attention 2
         **common_kwargs,
     )
+    
+    # ✅ (Optional but Recommended) Use torch.compile for massive speedup
+    try:
+        print("Compiling model with torch.compile (this may take a minute)...")
+        # mode="reduce-overhead" is great for LLMs (faster than default)
+        model = torch.compile(model, mode="reduce-overhead", fullgraph=True)
+        print("Model compiled successfully. Ready for inference.")
+    except Exception as e:
+        print(f"Warning: torch.compile failed (will run slower): {e}")
+        print("Continuing with uncompiled model.")
+    # ✅ --- END: Optimized device and dtype setup ---
+        
     return tokenizer, model
 
 
@@ -68,8 +97,7 @@ def generate_text(model, tokenizer, prompt: str, gen_cfg: Dict[str, Any]) -> Tup
     inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
     
     # ✅ --- START: โค้ดที่แก้ไข ---
-    # เราจะใช้ do_sample ที่ถูกส่งมาจาก nlu.py (ถ้ามี)
-    # หรือคำนวณใหม่ถ้าไม่มี
+    # This logic correctly handles temperature=0.0 by setting do_sample=False
     do_sample = gen_cfg.get("do_sample", gen_cfg.get("temperature", 0.1) > 1e-5)
 
     # 1. สร้าง kwargs พื้นฐาน
@@ -82,13 +110,18 @@ def generate_text(model, tokenizer, prompt: str, gen_cfg: Dict[str, Any]) -> Tup
     )
 
     # 2. เพิ่มพารามิเตอร์สำหรับ Sampling (ถ้าจำเป็นเท่านั้น)
+    # When temperature=0.0, do_sample=False, and this block is skipped.
     if do_sample:
         gen_kwargs["temperature"] = gen_cfg.get("temperature", 0.1)
         gen_kwargs["top_p"] = gen_cfg.get("top_p", 0.9)
     # ✅ --- END: โค้ดที่แก้ไข ---
 
     t0 = time.time()
-    outputs = model.generate(**inputs, **gen_kwargs)
+    
+    # Use torch.inference_mode() for max speed and less memory
+    with torch.inference_mode():
+        outputs = model.generate(**inputs, **gen_kwargs)
+        
     text = tokenizer.decode(outputs[0], skip_special_tokens=True)
     ms = int((time.time() - t0) * 1000)
     return text, ms

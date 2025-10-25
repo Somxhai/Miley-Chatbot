@@ -60,11 +60,15 @@ class NLUResponse(BaseModel):
 
 # ---------- Config ----------
 MODEL_NAME = os.environ.get("NLU_MODEL_NAME", "Qwen/Qwen3-4B")
-GEN_CONFIG = NLUGenerateConfig(temperature=0.01, max_new_tokens=768, seed=42)
+
+# ✅ CHANGED: Set temperature=0.0 for deterministic NLU output.
+# This avoids sampling, makes results consistent, and prevents the retry logic in nlu.py.
+GEN_CONFIG = NLUGenerateConfig(temperature=0.0, max_new_tokens=768, seed=42)
+
 HF_TOKEN = os.environ.get("HF_TOKEN")
 
 # CALLBACK_URL = os.environ.get("CALLBACK_URL")
-CALLBACK_URL = "https://beverly-today-fingers-vacations.trycloudflare.com/qwen"
+CALLBACK_URL = "https://dc01.phattharaphum.com/nlp-webhook"
 
 # ---------- In-memory metrics / logs ----------
 START_TIME_MS = now_ms()
@@ -272,4 +276,7 @@ async def stats():
 
 
 if __name__ == "__main__":
-    uvicorn.run("api:app", host="0.0.0.0", port=8000, log_level="info", reload=True)
+    # ✅ CHANGED: Set reload=False for production/benchmarking.
+    # This is the most critical fix. It stops uvicorn from reloading
+    # the 8GB model (which takes 30-50s) on every file change.
+    uvicorn.run("api:app", host="0.0.0.0", port=8000, log_level="info", reload=False)
