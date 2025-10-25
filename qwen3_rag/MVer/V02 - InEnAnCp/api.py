@@ -10,9 +10,7 @@ from fastapi import FastAPI, Response, status, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-# ---- Qwen NLU core (assumed importable) ----
 from qwen3_core.nlu import Qwen3NLU, NLUGenerateConfig, NLUResult
-
 
 # ---------- Utils ----------
 def now_ms() -> int:
@@ -29,14 +27,12 @@ def ensure_ms(ts: int) -> int:
         return now_ms()
     return ts_int * 1000 if ts_int < 1_000_000_000_000 else ts_int
 
-
-# ---------- I/O Schemas (timestamps are 13-digit ms) ----------
+# ---------- I/O Schemas ----------
 class NLURequest(BaseModel):
     message_id: str = Field(..., description="Unique ID for the message.")
     user_id: str = Field(..., description="User identifier.")
     text: str = Field(..., description="Raw user text.")
     timestamp: int = Field(..., description="Unix epoch in milliseconds (13 digits).")
-
 
 class EntityResponse(BaseModel):
     type: str
@@ -45,7 +41,6 @@ class EntityResponse(BaseModel):
     confidence: float
     start_char: int
     end_char: int
-
 
 class NLUResponse(BaseModel):
     intent: str
@@ -57,18 +52,18 @@ class NLUResponse(BaseModel):
     timestamp: int  # 13-digit ms
     details: Optional[str] = None
 
-
 # ---------- Config ----------
-MODEL_NAME = os.environ.get("NLU_MODEL_NAME", "Qwen/Qwen3-4B")
+MODEL_NAME = os.environ.get("NLU_MODEL_NAME", "Qwen/Qwen3-4B-Instruct-2507")
 
-# ✅ CHANGED: Set temperature=0.0 for deterministic NLU output.
-# This avoids sampling, makes results consistent, and prevents the retry logic in nlu.py.
-GEN_CONFIG = NLUGenerateConfig(temperature=0.0, max_new_tokens=768, seed=42)
+# Deterministic by default for NLU
+GEN_CONFIG = NLUGenerateConfig(
+    temperature=0.0,
+    max_new_tokens=768,
+    seed=42
+)
 
 HF_TOKEN = os.environ.get("HF_TOKEN")
-
-# CALLBACK_URL = os.environ.get("CALLBACK_URL")
-CALLBACK_URL = "https://dc01.phattharaphum.com/nlp-webhook"
+CALLBACK_URL = os.environ.get("CALLBACK_URL", "https://dc01.phattharaphum.com/nlp-webhook")
 
 # ---------- In-memory metrics / logs ----------
 START_TIME_MS = now_ms()
@@ -80,15 +75,12 @@ TOTAL_LAT_MS = 0.0
 MAX_LAT_MS = 0.0
 MIN_LAT_MS = None
 
-# keep detailed request logs (most recent 200)
 RECENT_REQUESTS = deque(maxlen=200)
-# index by local req_id for callback update
 REQ_IDX: Dict[int, Dict[str, Any]] = {}
-
+LAST_ERROR: Optional[str] = None
 
 # ---------- Load model ----------
-nlu_engine = None
-LAST_ERROR: Optional[str] = None
+nlu_engine: Optional[Qwen3NLU] = None
 try:
     print(f"Loading NLU model: {MODEL_NAME} ...")
     nlu_engine = Qwen3NLU(model_name=MODEL_NAME, gen_cfg=GEN_CONFIG, hf_token=HF_TOKEN)
@@ -96,7 +88,6 @@ try:
 except Exception as e:
     LAST_ERROR = f"FATAL load model: {e}"
     print(f"🚨 {LAST_ERROR}")
-
 
 # ---------- App ----------
 app = FastAPI(title="Qwen3 NLU API", description="Intent & Entity extraction (timestamps in ms)")
@@ -109,7 +100,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 
 # ---------- Helper ----------
 async def _post_callback(req_id: int, data: Dict[str, Any]):
@@ -130,12 +120,15 @@ async def _post_callback(req_id: int, data: Dict[str, Any]):
                 if resp.status_code < 400:
                     ent["callback"] = {"status": "sent", "status_code": resp.status_code}
                 else:
-                    ent["callback"] = {"status": "failed", "status_code": resp.status_code, "body": resp.text[:300]}
+                    ent["callback"] = {
+                        "status": "failed",
+                        "status_code": resp.status_code,
+                        "body": resp.text[:300]
+                    }
     except Exception as e:
         ent = REQ_IDX.get(req_id)
         if ent is not None:
             ent["callback"] = {"status": "error", "reason": str(e)[:300]}
-
 
 def _record_metrics(lat_ms: float, is_error: bool):
     global TOTAL_COUNT, ERROR_COUNT, TOTAL_LAT_MS, MAX_LAT_MS, MIN_LAT_MS
@@ -147,7 +140,6 @@ def _record_metrics(lat_ms: float, is_error: bool):
         MAX_LAT_MS = lat_ms
     if MIN_LAT_MS is None or lat_ms < MIN_LAT_MS:
         MIN_LAT_MS = lat_ms
-
 
 # ---------- Endpoints ----------
 @app.post("/nlu/extract", response_model=List[NLUResponse])
@@ -236,7 +228,6 @@ async def extract_nlu_data(request: NLURequest, response: Response, background_t
         background_tasks.add_task(_post_callback, req_id, formatted)
         return [formatted]
 
-
 @app.get("/health")
 async def health():
     avg_ms = (TOTAL_LAT_MS / TOTAL_COUNT) if TOTAL_COUNT > 0 else 0.0
@@ -259,7 +250,6 @@ async def health():
         "last_error": LAST_ERROR
     }
 
-
 @app.get("/stats")
 async def stats():
     avg_ms = (TOTAL_LAT_MS / TOTAL_COUNT) if TOTAL_COUNT > 0 else 0.0
@@ -274,9 +264,5 @@ async def stats():
         }
     }
 
-
 if __name__ == "__main__":
-    # ✅ CHANGED: Set reload=False for production/benchmarking.
-    # This is the most critical fix. It stops uvicorn from reloading
-    # the 8GB model (which takes 30-50s) on every file change.
     uvicorn.run("api:app", host="0.0.0.0", port=8000, log_level="info", reload=False)

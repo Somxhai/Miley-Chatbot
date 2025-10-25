@@ -17,8 +17,7 @@ class _BaseModel(BaseModel):
 
 
 class Entity(_BaseModel):
-    # ไม่ล็อก enum ให้ตายตัว เพื่อไม่โยน 422 ง่าย ๆ
-    type: str  # "product_name" | "product_category" | "brand" | "size" | "pack_size" | ...
+    type: str
     value: str
     original_value: str
     confidence: float
@@ -39,23 +38,23 @@ class FactsResult(_BaseModel):
 class Facts(_BaseModel):
     source: str  # "e5"
     topk: int
-    results: List[FactsResult] = []  # ว่างได้
+    results: List[FactsResult] = []
 
 
 class InputData(_BaseModel):
     intent: str  # "promotion" | "product_info" | "smalltalk" | "unknown"
     input_text: str
     confidence: float
-    entities: List[Entity] = []      # ไม่มี entity ก็ไม่พัง
-    timestamp: int                   # client ส่งเป็น "seconds" ตามสเปก (แต่ถ้าเป็น ms เราจะ normalize ภายนอก)
+    entities: List[Entity] = []
+    timestamp: int
     details: Optional[Any] = None
     facts: Facts
 
 
 class ContextMessage(_BaseModel):
-    speaker: Literal["Customer", "Bot"]  # ตามสเปก
+    speaker: Literal["Customer", "Bot"]
     text: str
-    timestamp: int  # seconds (ถ้า ms จะปรับภายนอก)
+    timestamp: int  # seconds
 
 
 class Context(_BaseModel):
@@ -128,10 +127,14 @@ class Qwen3Composer:
                 torch.cuda.empty_cache()
 
             print(f"[Qwen3Composer] Loading tokenizer and model: {model_name}...")
-            self.tokenizer, self.model = load_qwen(model_name, hf_token=hf_token)
+            # รับ eos_id ให้สอดคล้องกับ utils.load_qwen
+            self.tokenizer, self.model, self.eos_id = load_qwen(model_name, hf_token=hf_token)
             print("[Qwen3Composer] Model loaded.")
         else:
+            # หากผู้ใช้ส่ง tokenizer/model มาเอง ต้องส่ง eos_id มาด้วยผ่าน self.eos_id ภายนอก
             self.tokenizer, self.model = tokenizer, model
+            # กันพลาด: ถ้าไม่มี eos_id ภายนอก ให้ fallback ใช้ tokenizer.eos_token_id
+            self.eos_id = getattr(self, "eos_id", getattr(self.tokenizer, "eos_token_id", None))
 
     # ---------- Fallback จาก facts ----------
     def _compose_from_facts(self, intent: str, facts: Facts) -> Optional[str]:
@@ -159,15 +162,15 @@ class Qwen3Composer:
     def _gen(self, prompt: str) -> str:
         cfg = asdict(self.gen_cfg)
         cfg["do_sample"] = cfg["temperature"] > 1e-5
-        text, _ms = generate_text(self.model, self.tokenizer, prompt, cfg)
 
-        if text.startswith(prompt):
-            text = text[len(prompt):]
-        text = text.split("<|im_end|>")[0].strip()
-        return text
+        # ส่ง eos_id ลงไปให้ generate_text เพื่อหยุดตรงรุ่น
+        text, _ms = generate_text(self.model, self.tokenizer, prompt, cfg, eos_id=self.eos_id)
+
+        # generate_text จะ decode เฉพาะ new tokens และ skip_special_tokens อยู่แล้ว
+        return (text or "").strip()
 
     # ---------- Prompt ----------
-    def _build_prompt(self, request: ComposerRequest) -> str:
+    def _build_prompt_text(self, request: ComposerRequest) -> str:
         lines = [self.system_prompt, ""]
         lines.append("## Conversation History")
         if request.context and request.context.messages:
@@ -190,6 +193,22 @@ class Qwen3Composer:
         lines.append("")
         lines.append("Your single-line Thai answer wrapped in $...$ (no extra text):")
         return "\n".join(lines)
+
+    def _build_prompt(self, request: ComposerRequest) -> str:
+        """
+        ใช้ chat template ของรุ่น Instruct โดยตรงให้สอดคล้องกับ utils.py
+        """
+        user_block = self._build_prompt_text(request)
+        messages = [
+            {"role": "system", "content": self.system_prompt},
+            {"role": "user", "content": user_block},
+        ]
+        # ให้โมเดลเริ่มส่วน assistant ตาม template เอง
+        return self.tokenizer.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=True
+        )
 
     # ---------- Robust $...$ parser ----------
     def _parse_answer(self, raw_text: str) -> Optional[str]:

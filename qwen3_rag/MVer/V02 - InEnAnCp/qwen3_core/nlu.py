@@ -1,121 +1,97 @@
 # qwen3_core/nlu.py
-
 """
 Pure-Python NLU module for Qwen3 (intent + entities → JSON).
-- Provides Qwen3NLU class and nlu_extract() function.
-- Strictly returns a single JSON object per your schema.
+- Qwen3NLU uses Instruct chat template and a strict output contract.
 """
 
 from __future__ import annotations
 from dataclasses import dataclass, asdict
-from typing import Any, Dict, List, Optional, Tuple, TypedDict
+from typing import Any, Dict, List, Optional, TypedDict
 
-from .utils import load_qwen, generate_text, extract_json, make_uuid
 import torch
+from .utils import load_qwen, generate_text, extract_json
 
-# -------- Prompts (ปรับให้เข้มงวด) --------
+# -------- Prompts (tight/strict) --------
 
 DEFAULT_SYSTEM_PROMPT = """You are the NLU engine. Your sole purpose is to classify intent and extract entities as a single, valid JSON object, which you must output inside a function call.
 Rules:
-- **PRIORITY 1: Classify the correct intent from the allowed list.**
-- Output must be a single JSON object (with a starting '{') inside extract_nlu(...).
-- DO NOT include any explanation, commentary, or prose.
-- If the user text is unclear, set intent to 'unknown' and do not extract entities.
-- Be robust to Thai/English mix, typos, and slang.
-- Keep confidence between 0.0 and 1.0.
+- PRIORITY 1: Classify the correct intent from the allowed list.
+- Output must be EXACTLY: extract_nlu(<STRICT JSON OBJECT>) and nothing else.
+- JSON must be RFC 8259 strict: no trailing commas, double quotes only, no comments.
+- Do NOT include any explanation or prose.
+- If the user text is unclear, set intent to "unknown" and return "entities": [].
+- Be robust to Thai/English mix, typos, slang.
+- confidence must be between 0.0 and 1.0.
 """
 
-### ปรับปรุง: 1. ปรับปรุง Prompt ตามข้อกำหนดใหม่ (Intents, Entities, Rules, Schema) ###
 DEFAULT_DEVELOPER_PROMPT = """
 # Task: Classify intent and extract entities based on the rules.
-# Output: A single JSON object matching the schema.
+# Output: A single JSON object matching the schema inside extract_nlu(...).
 
 # 1. Allowed Intents (Closed Set)
-# product_info: Asking about products, brands, sizes (e.g., "มีนมถั่วเหลืองไหม", "โค้ก 1 ลิตร")
-# promotion: Asking about promos, discounts, coupons (e.g., "มีโปรอะไรบ้าง", "โปรโค้ก 1 แถม 1")
-# smalltalk: General conversation, greetings, thanks (e.g., "สวัสดี", "ขอบคุณครับ", "🙌")
-# unknown: Ambiguous, insufficient info, or out of scope (e.g., "เอาแบบเดิมนั่นแหละ")
+# product_info: asking about products/brands/sizes (e.g., "มีนมถั่วเหลืองไหม", "โค้ก 1 ลิตร")
+# promotion: asking about promos/discounts/coupons (e.g., "มีโปรอะไรบ้าง", "โปรโค้ก 1 แถม 1")
+# smalltalk: greetings/thanks only (e.g., "สวัสดี", "ขอบคุณครับ", "🙌")
+# unknown: ambiguous or out of scope (e.g., "เอาแบบเดิมนั่นแหละ")
 
 # 2. Allowed Entity Types
-# product_name: Specific product name (e.g., "นมถั่วเหลือง", "โค้ก")
-# product_category: General category (e.g., "กาแฟเย็น", "ขนมปัง")
-# brand: Brand name (e.g., "แลคตาซอย", "Coke")
-# size: Product size, volume, or price (e.g., "1 ลิตร", "250 มล.", "ขนาดใหญ่", "50 บาท", "ไม่เกิน 100")
-# pack_size: Pack count (e.g., "แพ็ก 6 กระป๋อง", "ยกลัง")
+# product_name | product_category | brand | size | pack_size
 
 # 3. Logic Rules
-# - PRIORITY: If text contains "โปร", "โปรโมชั่น", "ส่วนลด", "คูปอง", "ลดราคา", "แถม" -> intent is "promotion". Extract product entities if mentioned.
-# - If no promo words, but asks about a product -> intent is "product_info".
-# - Greetings or thanks only -> intent is "smalltalk".
-# - If a price or price limit is mentioned ("50 บาท", "ไม่เกิน 100"), extract it as "size".
-# - Ambiguous or context-dependent text ("เอาแบบเดิม") -> intent is "unknown".
-# - Emoji/sticker only -> "smalltalk" (if greeting) or "unknown".
-# - Extract *all* matching entities.
+# - If contains promo words ("โปร", "โปรโมชั่น", "ส่วนลด", "คูปอง", "ลดราคา", "แถม"): intent="promotion".
+# - Else if asks about a product: intent="product_info".
+# - Greetings/thanks only: intent="smalltalk".
+# - If a price or limit is mentioned ("50 บาท", "ไม่เกิน 100"): extract as size (normalized, e.g. "50 THB").
+# - Ambiguous/context-dependent text: intent="unknown".
+# - Emoji only: smalltalk (if greeting-like) or unknown.
+# - Extract ALL matching entities with spans.
 
 # 4. Output JSON Schema (Strict)
 # {
-#  "intent": "product_info | promotion | smalltalk | unknown",
-#  "confidence": 0.0-1.0,
-#  "entities": [
-#   {
-#    "type": "product_name | product_category | brand | size | pack_size",
-#    "value": "string (normalized value, e.g., '1 ลิตร', '50 THB')",
-#    "original_value": "string (exact text span, e.g., '๑ ลิตร', '50 บาท')",
-#    "confidence": 0.0-1.0,
-#    "start_char": int,
-#    "end_char": int
-#   }
-#  ]
+#   "intent": "product_info | promotion | smalltalk | unknown",
+#   "confidence": 0.0-1.0,
+#   "entities": [
+#     {
+#       "type": "product_name | product_category | brand | size | pack_size",
+#       "value": "string (normalized, e.g., '1 ลิตร', '50 THB')",
+#       "original_value": "string (exact span)",
+#       "confidence": 0.0-1.0,
+#       "start_char": int,
+#       "end_char": int
+#     }
+#   ]
 # }
-# - "entities" must be [] if none are found.
-# - "start_char" and "end_char" are Python string indices [start:end].
-# - "value" should be normalized (e.g., Thai numbers to Arabic). "original_value" must be the exact text.
+# - entities must be [] if none found.
+# - start_char/end_char are Python indices [start:end].
+# - value normalized; original_value is the exact text span.
 
-Function to call: extract_nlu
+Return exactly:
+extract_nlu({
+  "intent": "...",
+  "confidence": 0.0,
+  "entities": []
+})
 """
 
-
 # -------- Result schema --------
-### ปรับปรุง: 2. อัปเดต Entity schema ให้ตรงกับข้อกำหนด ###
 class Entity(TypedDict, total=False):
     type: str
     value: str
-    original_value: str  # เพิ่ม original_value
+    original_value: str
     confidence: float
-    start_char: int      # เพิ่ม start_char
-    end_char: int        # เพิ่ม end_char
+    start_char: int
+    end_char: int
 
 class NLUResult(TypedDict, total=False):
     intent: str
     confidence: float
     entities: List[Entity]
-    # message_id, user_id, timestamp, input_text จะถูกเพิ่มในชั้น API
-    # NLU core จะส่งคืนเฉพาะ intent, confidence, entities
-
-
-# -------- Prompt builder --------
-def build_nlu_prompt(
-    user_text: str,
-    system_prompt: str = DEFAULT_SYSTEM_PROMPT,
-    developer_prompt: str = DEFAULT_DEVELOPER_PROMPT,
-) -> str:
-    """Build a strict instruction to return a single JSON object only."""
-    
-    return f"""{system_prompt}
-
-{developer_prompt}
-
-User text: {user_text}
-
-extract_nlu(
-"""
 
 # -------- Config --------
 @dataclass
 class NLUGenerateConfig:
-    """Lightweight generation config (subset of HF generate kwargs)."""
-    max_new_tokens: int = 768 # เพิ่ม max_new_tokens เผื่อ entities เยอะ
-    temperature: float = 0.01 # ลด temp เพื่อความแม่นยำ (0.1 ก็ยังโอเค)
+    max_new_tokens: int = 768
+    temperature: float = 0.0  # deterministic by default
     top_p: float = 0.9
     repetition_penalty: float = 1.0
     seed: Optional[int] = 42
@@ -123,16 +99,15 @@ class NLUGenerateConfig:
 # -------- Core class --------
 class Qwen3NLU:
     """
-    Qwen3-based NLU extractor.
-    - Loads model lazily.
-    - Returns a validated dict; retries once with temp=1e-5 if JSON parse fails.
+    Qwen3-based NLU extractor (Instruct).
     """
 
     def __init__(
         self,
-        model_name: str = "Qwen/Qwen3-4B",
+        model_name: str = "Qwen/Qwen3-4B-Instruct-2507",
         tokenizer=None,
         model=None,
+        eos_id: Optional[int] = None,
         gen_cfg: Optional[NLUGenerateConfig] = None,
         system_prompt: str = DEFAULT_SYSTEM_PROMPT,
         developer_prompt: str = DEFAULT_DEVELOPER_PROMPT,
@@ -142,75 +117,81 @@ class Qwen3NLU:
         self.developer_prompt = developer_prompt
         self.gen_cfg = gen_cfg or NLUGenerateConfig()
 
-        if tokenizer is None or model is None:
-            if hasattr(self, 'model') and self.model is not None: del self.model
-            if hasattr(self, 'tokenizer') and self.tokenizer is not None: del self.tokenizer
+        if tokenizer is None or model is None or eos_id is None:
+            if hasattr(self, 'model') and getattr(self, 'model') is not None: del self.model
+            if hasattr(self, 'tokenizer') and getattr(self, 'tokenizer') is not None: del self.tokenizer
             if torch.cuda.is_available(): torch.cuda.empty_cache()
-            self.tokenizer, self.model = load_qwen(model_name, hf_token=hf_token)
+            self.tokenizer, self.model, self.eos_id = load_qwen(model_name, hf_token=hf_token)
         else:
-            self.tokenizer, self.model = tokenizer, model
+            self.tokenizer, self.model, self.eos_id = tokenizer, model, eos_id
+
+    def _build_prompt(self, user_text: str) -> str:
+        """
+        Build chat prompt using the model's chat template.
+        We start assistant content with 'extract_nlu(' so the model continues with strict JSON and closes ')'.
+        """
+        messages = [
+            {"role": "system", "content": self.system_prompt},
+            {"role": "user", "content": f"{self.developer_prompt}\n\nUser text: {user_text}"},
+            {"role": "assistant", "content": "extract_nlu("}
+        ]
+        # Use tokenizer's template to ensure correct special tokens and stopping.
+        return self.tokenizer.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=True
+        )
 
     def _gen(self, prompt: str, *, temperature: Optional[float] = None) -> str:
-        """Internal generate helper, allows one-off temperature override for retry."""
+        """Internal generate helper (allow temperature override)."""
         cfg = asdict(self.gen_cfg)
         if temperature is not None:
             cfg["temperature"] = temperature
-        
         cfg["do_sample"] = cfg["temperature"] > 1e-5
-        
-        text, _ms = generate_text(self.model, self.tokenizer, prompt, cfg)
-        
-        if text.startswith(prompt):
-            text = text[len(prompt):].strip()
-        
+
+        text, _ms = generate_text(
+            self.model,
+            self.tokenizer,
+            prompt,
+            cfg,
+            eos_id=self.eos_id
+        )
         return text
 
     def run(self, user_text: str) -> NLUResult:
         """
-        Run one NLU pass:
-         1) Generate with configured temperature.
-         2) Parse first JSON object using robust extraction.
-         3) If parsing fails, retry once with near-zero temperature.
-         4) Normalize schema to ensure required fields exist.
+        Single NLU pass. Retries once with near-zero temperature if parse fails.
         """
-        prompt = build_nlu_prompt(user_text, self.system_prompt, self.developer_prompt)
-        
-        # ✅ NOTE: This will use temperature=0.0 first (from api.py)
-        # This should be deterministic and not fail.
+        prompt = self._build_prompt(user_text)
         out_text = self._gen(prompt)
-        
+
         try:
-            # Attempt 1: Default temperature (which is 0.0)
             obj: NLUResult = extract_json(out_text)
-        except Exception as e:
-            # Attempt 2: Retry with near-zero temperature (fallback)
+        except Exception:
+            # retry with tiny temp to help finish braces if needed
             out_text_retry = self._gen(prompt, temperature=1e-5)
-            try:
-                obj = extract_json(out_text_retry)
-            except Exception:
-                raise e # If retry also fails, raise the original exception
+            obj = extract_json(out_text_retry)
 
         # Normalize schema
-        obj.setdefault("intent", "unknown") # เปลี่ยน default เป็น unknown
+        obj.setdefault("intent", "unknown")
         obj.setdefault("confidence", 0.5)
         obj.setdefault("entities", [])
-        
-        # (Optional) ตรวจสอบ schema ของ entities ที่ได้จาก model
-        normalized_entities = []
+
+        normalized_entities: List[Entity] = []
         for ent in obj.get("entities", []):
-            if all(k in ent for k in ("type", "value", "original_value", "confidence", "start_char", "end_char")):
+            need = ("type", "value", "original_value", "confidence", "start_char", "end_char")
+            if all(k in ent for k in need):
                 normalized_entities.append(ent)
         obj["entities"] = normalized_entities
-        
+
         return obj
 
-# -------- Functional wrapper (for quick tests) --------
+# -------- Functional wrapper --------
 def nlu_extract(
     user_text: str,
-    model_name: str = "Qwen/Qwen3-4B",
+    model_name: str = "Qwen/Qwen3-4B-Instruct-2507",
     gen_cfg: Optional[NLUGenerateConfig] = None,
     hf_token: Optional[str] = None,
 ) -> NLUResult:
-    """One-shot functional API for quick testing."""
     nlu = Qwen3NLU(model_name=model_name, gen_cfg=gen_cfg, hf_token=hf_token)
     return nlu.run(user_text=user_text)

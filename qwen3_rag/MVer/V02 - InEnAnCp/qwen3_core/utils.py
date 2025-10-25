@@ -1,9 +1,9 @@
 # qwen3_core/utils.py
 """
 Utilities for Qwen3 NLU:
-- load_qwen: load tokenizer/model (GPU if available).
+- load_qwen: load tokenizer/model (GPU if available) and resolve EOS.
 - generate_text: run text generation with timing and deterministic seed.
-- extract_json: robustly extract the first JSON object from model output.
+- extract_json: robustly extract the first *complete* JSON object from model output.
 - make_uuid: helper for unique IDs.
 """
 
@@ -12,12 +12,13 @@ import os
 import re
 import time
 import uuid
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple, List
 
 import orjson
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
 
+# ---------------- Basics ----------------
 
 def set_seed(seed: Optional[int] = None) -> None:
     """Set seeds across Python/NumPy/PyTorch for reproducibility."""
@@ -35,133 +36,159 @@ def set_seed(seed: Optional[int] = None) -> None:
 
 def load_qwen(model_name: str, hf_token: Optional[str] = None):
     """
-    ✅ CHANGED: Optimized for A40 (bfloat16 + Flash Attention 2)
-    Load Qwen tokenizer and model.
-    - Uses GPU automatically if available (device_map='auto', dtype=float16/bfloat16), else CPU (float32).
-    - Injects HF token when provided or found in HF_TOKEN env var.
+    Load Qwen *Instruct* model & tokenizer with correct dtype / attention,
+    return (tokenizer, model, eos_token_id).
     """
     token = hf_token or os.environ.get("HF_TOKEN")
     common_kwargs = {"trust_remote_code": True}
     if token:
         common_kwargs["token"] = token
-    
-    # ✅ --- START: Optimized device and dtype setup ---
+
+    # ---- Device / dtype / attn impl
     dtype = torch.float32
     device = "cpu"
-    attn_impl = "eager" # Default fallback
-    
+    attn_impl = "eager"
+
     if torch.cuda.is_available():
-        device = "cuda:0" # Explicitly use the first GPU
+        device = "cuda:0"
         if torch.cuda.is_bf16_supported():
-            # A40 supports bfloat16 and Flash Attention 2
-            dtype = torch.bfloat16 
-            attn_impl = "flash_attention_2"
+            dtype = torch.bfloat16
+            attn_impl = "sdpa"
         else:
-            # Fallback for older GPUs
             dtype = torch.float16
-            attn_impl = "sdpa" # Scaled Dot Product Attention (PyTorch 2.x default)
-    
-    print(f"Loading tokenizer: {model_name}")
+            attn_impl = "sdpa"
+    else:
+        print("⚠️ No CUDA device found. Running on CPU.")
+
+    print(f"[load_qwen] tokenizer = {model_name}")
     tokenizer = AutoTokenizer.from_pretrained(model_name, **common_kwargs)
-    
-    print(f"Loading model to {device} with dtype={dtype} and attn_impl={attn_impl}...")
-    
+
+    print(f"[load_qwen] model (dtype={dtype}, attn_impl={attn_impl})")
     model = AutoModelForCausalLM.from_pretrained(
         model_name,
-        device_map=device, # Pin model to the chosen device
+        device_map=None,
         torch_dtype=dtype,
-        attn_implementation=attn_impl, # Use Flash Attention 2
+        attn_implementation=attn_impl,
         **common_kwargs,
     )
-    
-    # ✅ (Optional but Recommended) Use torch.compile for massive speedup
-    try:
-        print("Compiling model with torch.compile (this may take a minute)...")
-        # mode="reduce-overhead" is great for LLMs (faster than default)
-        model = torch.compile(model, mode="reduce-overhead", fullgraph=True)
-        print("Model compiled successfully. Ready for inference.")
-    except Exception as e:
-        print(f"Warning: torch.compile failed (will run slower): {e}")
-        print("Continuing with uncompiled model.")
-    # ✅ --- END: Optimized device and dtype setup ---
-        
-    return tokenizer, model
+
+    if device != "cpu":
+        print(f"[load_qwen] moving model to {device} ...")
+        model.to(device)
+
+    # Resolve EOS: prefer <|im_end|> if present (Instruct)
+    im_end_id = tokenizer.convert_tokens_to_ids("<|im_end|>")
+    eos_id = im_end_id if im_end_id is not None else tokenizer.eos_token_id
+
+    return tokenizer, model, eos_id
 
 
-def generate_text(model, tokenizer, prompt: str, gen_cfg: Dict[str, Any]) -> Tuple[str, int]:
+def generate_text(
+    model,
+    tokenizer,
+    prompt: str,
+    gen_cfg: Dict[str, Any],
+    *,
+    eos_id: Optional[int] = None
+) -> Tuple[str, int]:
     """
-    Run a single generate() call and return (decoded_text, latency_ms).
-    gen_cfg keys (optional): max_new_tokens, temperature, top_p, repetition_penalty, seed
+    Run generate() and return (decoded_new_text, latency_ms).
+    gen_cfg keys (optional): max_new_tokens, temperature, top_p, repetition_penalty, seed, do_sample
     """
     set_seed(gen_cfg.get("seed"))
-    inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
-    
-    # ✅ --- START: โค้ดที่แก้ไข ---
-    # This logic correctly handles temperature=0.0 by setting do_sample=False
-    do_sample = gen_cfg.get("do_sample", gen_cfg.get("temperature", 0.1) > 1e-5)
 
-    # 1. สร้าง kwargs พื้นฐาน
+    inputs = tokenizer(prompt, return_tensors="pt")
+    inputs = {k: v.to(model.device) for k, v in inputs.items()}
+
+    do_sample = gen_cfg.get("do_sample", gen_cfg.get("temperature", 0.0) > 1e-5)
+
     gen_kwargs = dict(
-        max_new_tokens=gen_cfg.get("max_new_tokens", 192),
+        max_new_tokens=gen_cfg.get("max_new_tokens", 768),
         do_sample=do_sample,
         repetition_penalty=gen_cfg.get("repetition_penalty", 1.0),
         pad_token_id=tokenizer.eos_token_id,
-        eos_token_id=tokenizer.eos_token_id,
+        eos_token_id=eos_id if eos_id is not None else tokenizer.eos_token_id,
     )
-
-    # 2. เพิ่มพารามิเตอร์สำหรับ Sampling (ถ้าจำเป็นเท่านั้น)
-    # When temperature=0.0, do_sample=False, and this block is skipped.
     if do_sample:
         gen_kwargs["temperature"] = gen_cfg.get("temperature", 0.1)
         gen_kwargs["top_p"] = gen_cfg.get("top_p", 0.9)
-    # ✅ --- END: โค้ดที่แก้ไข ---
 
     t0 = time.time()
-    
-    # Use torch.inference_mode() for max speed and less memory
     with torch.inference_mode():
         outputs = model.generate(**inputs, **gen_kwargs)
-        
-    text = tokenizer.decode(outputs[0], skip_special_tokens=True)
+
+    # Only decode newly generated tokens
+    output_tokens = outputs[0][inputs["input_ids"].shape[1]:]
+    text = tokenizer.decode(output_tokens, skip_special_tokens=True)
+
     ms = int((time.time() - t0) * 1000)
     return text, ms
 
-# --- Robust JSON Extraction ---
-JSON_FUNCTION_CALL_RE = re.compile(r"extract_nlu\s*\((.*?)\)", re.S)
-JSON_CODE_BLOCK_RE = re.compile(r"```json\s*(\{.*?\}\s*)```", re.S)
-JSON_OBJECT_RE = re.compile(r"(\{.*?\})", re.S)
+# ---------------- Robust JSON Extraction ----------------
+
+JSON_FUNCTION_CALL_RE = re.compile(r"extract_nlu\s*\((.*)\)\s*$", re.S)
+JSON_CODE_BLOCK_RE = re.compile(r"```json\s*(\{.*)\s*```", re.S)
+
+def _first_balanced_brace_block(s: str) -> Optional[str]:
+    """
+    Find the first complete JSON object `{ ... }` with balanced braces,
+    aware of strings/escapes. Returns None if not found.
+    """
+    start = s.find("{")
+    if start == -1:
+        return None
+
+    depth = 0
+    in_str = False
+    esc = False
+    for i in range(start, len(s)):
+        ch = s[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        else:
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return s[start:i+1]
+    return None
 
 
 def extract_json(text: str) -> Dict[str, Any]:
     """
-    Robustly extract the first valid JSON object by checking multiple formats.
+    Robustly extract the first complete JSON object, trying:
+    1) extract_nlu({...})
+    2) ```json ... ```
+    3) raw {...}
     """
-    json_text = None
-    
-    # 1. Try Function Call
-    match = JSON_FUNCTION_CALL_RE.search(text)
-    if match:
-        json_text = match.group(1).strip()
+    # 1) extract_nlu({...})
+    m = JSON_FUNCTION_CALL_RE.search(text)
+    if m:
+        block = _first_balanced_brace_block(m.group(1))
+        if block:
+            return orjson.loads(block)
 
-    # 2. Try JSON Code Block (if 1 failed)
-    if json_text is None:
-        match = JSON_CODE_BLOCK_RE.search(text)
-        if match:
-            json_text = match.group(1).strip()
-            
-    # 3. Try Standalone JSON Object (if 1 and 2 failed)
-    if json_text is None:
-        match = JSON_OBJECT_RE.search(text)
-        if match:
-            json_text = match.group(1).strip()
+    # 2) fenced
+    m = JSON_CODE_BLOCK_RE.search(text)
+    if m:
+        block = _first_balanced_brace_block(m.group(1))
+        if block:
+            return orjson.loads(block)
 
-    if json_text is None:
-        raise ValueError("No JSON object or function call found in model output.")
-        
-    try:
-        return orjson.loads(json_text)
-    except orjson.JSONDecodeError as e:
-        raise ValueError(f"Invalid JSON from model: {e}")
+    # 3) raw
+    block = _first_balanced_brace_block(text)
+    if block:
+        return orjson.loads(block)
+
+    raise ValueError(f"No complete JSON object found. Raw output: '{text[:200]}'")
 
 
 def make_uuid() -> str:

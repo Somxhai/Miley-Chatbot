@@ -32,7 +32,7 @@ def ensure_ms(ts: int) -> int:
 
 
 def ensure_s(ts: int) -> int:
-    """รับ seconds หรือ ms; คืนค่าเป็น seconds 10 หลัก (ใช้เก็บ/โชว์ฝั่ง context/history ถ้าต้องการ)"""
+    """รับ seconds หรือ ms; คืนค่าเป็น seconds 10 หลัก"""
     try:
         ts_int = int(ts)
     except Exception:
@@ -43,18 +43,16 @@ def ensure_s(ts: int) -> int:
 def normalize_timestamps_in_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     """
     แปลง timestamp ให้ปลอดภัย:
-    - input.timestamp: สเปกบอก seconds (ยอมรับ ms แล้วแปลง)
+    - input.timestamp: seconds (ยอมรับ ms แล้วแปลง)
     - context.messages[].timestamp: seconds (ยอมรับ ms แล้วแปลง)
     - metadata.received_at: ms (ยอมรับ seconds แล้วแปลง)
     """
     p = dict(payload)  # shallow copy
 
-    # input.timestamp -> keep as seconds in payload copy (ถ้าจะใช้โชว์/เก็บ)
     if isinstance(p.get("input"), dict):
         if "timestamp" in p["input"]:
             p["input"]["timestamp"] = ensure_s(p["input"]["timestamp"])
 
-    # context.messages[].timestamp -> seconds
     if isinstance(p.get("context"), dict):
         msgs = p["context"].get("messages", [])
         if isinstance(msgs, list):
@@ -62,7 +60,6 @@ def normalize_timestamps_in_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
                 if isinstance(m, dict) and "timestamp" in m:
                     m["timestamp"] = ensure_s(m["timestamp"])
 
-    # metadata.received_at -> ms
     if isinstance(p.get("metadata"), dict) and "received_at" in p["metadata"]:
         p["metadata"]["received_at"] = ensure_ms(p["metadata"]["received_at"])
 
@@ -115,7 +112,7 @@ app.add_middleware(
 class ComposerResponse(BaseModel):
     user_id: str
     answer_text: str
-    timestamp: int  # ms (เวลาตอบกลับ)
+    timestamp: int  # ms
 
 
 def _record_metrics(lat_ms: float, is_error: bool):
@@ -145,7 +142,7 @@ async def generate_answer(request: ComposerRequest, response: Response):
         input_payload = {"_repr": str(request)}
     normalized_payload = normalize_timestamps_in_payload(input_payload)
 
-    # reply_ts ใช้ ms เสมอ (จาก input.timestamp ถ้ามี; ถ้าเป็น seconds จะแปลงเป็น ms)
+    # reply_ts ใช้ ms เสมอ
     reply_ts = ensure_ms(input_payload.get("input", {}).get("timestamp") or now_ms())
 
     log_entry: Dict[str, Any] = {
@@ -174,7 +171,6 @@ async def generate_answer(request: ComposerRequest, response: Response):
         return out
 
     try:
-        # ส่ง pydantic object ให้ engine ตามเดิม
         answer_text = composer_engine.run(request)
         if not answer_text or not answer_text.strip():
             response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
