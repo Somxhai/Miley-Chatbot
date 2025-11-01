@@ -1,6 +1,6 @@
 use serde::{self, Deserialize, Serialize};
 
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, PartialEq, Deserialize, Serialize, Clone)]
 pub struct ProductCatalog {
     #[serde(rename = "Product_ID")]
     pub product_id: String,

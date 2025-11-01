@@ -1,10 +1,10 @@
-use crate::{
-    app::AppState, data::product_catalog::ProductCatalog, error::AppError,
-    util::file::read_product_catalog,
+use crate::{app::AppState, data::product_catalog::ProductCatalog, error::AppError};
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    routing::get,
 };
-use axum::{Json, Router, extract::Query, routing::get};
 use serde::{Deserialize, Serialize};
-use tracing::error;
 
 pub fn product_route() -> Router<AppState> {
     Router::new().route("/catalog", get(get_catalog))
@@ -31,20 +31,13 @@ struct PaginationResponse {
 
 async fn get_catalog(
     Query(params): Query<PaginationParams>,
+    State(state): State<AppState>,
 ) -> Result<Json<PaginationResponse>, AppError> {
-    let products = match read_product_catalog() {
-        Ok(p) => p,
-        Err(e) => {
-            error!("Error reading catalog: {:?}", e);
-            return Err(AppError::Internal);
-        }
-    };
-
+    let products = &state.data.product_catalogs;
     // Sort ascending for consistent ordering
-    let mut products = products;
+    let mut products = products.clone();
     products.sort_by(|a, b| a.product_id.cmp(&b.product_id));
 
-    // Apply lexicographic cursor filter (EXACTLY like Deno)
     let batch: Vec<ProductCatalog> = if let Some(cursor) = &params.cursor {
         products
             .into_iter()
@@ -55,7 +48,6 @@ async fn get_catalog(
         products.into_iter().take(params.limit).collect()
     };
 
-    // Determine next cursor
     let next_cursor = batch.last().map(|p| p.product_id.clone());
 
     Ok(Json(PaginationResponse {
