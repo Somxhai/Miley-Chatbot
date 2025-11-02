@@ -77,13 +77,13 @@ services:
       - rasa
     restart: unless-stopped
 
-  rasa:
-    image: rasa/rasa:3.6.21-full
-    container_name: rasa
-    command: >
-      run
-      --enable-api
-      --cors "*"
+  postgres:
+    container_name: postgres-db
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     ports:
       - "5005:5005"
     volumes:

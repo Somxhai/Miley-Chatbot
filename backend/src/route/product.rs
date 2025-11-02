@@ -61,7 +61,8 @@ async fn get_product_by_id(
     Query(query): Query<ProductQuery>,
     State(state): State<AppState>,
 ) -> Result<Json<product_catalog::Model>, AppError> {
-    let product = product_catalog::Entity::find_by_id(&query.id)
+    let product = product_catalog::Entity::find()
+        .filter(product_catalog::Column::ProductId.eq(query.id))
         .one(&state.db)
         .await
         .map_err(AppError::DbError)?; // Map database error into our custom AppError
@@ -138,7 +139,7 @@ async fn filter_product(
 
     // Category Filter
     if let Some(category) = filter.category {
-        query = query.filter(product_catalog::Column::Catagory.eq(category));
+        query = query.filter(product_catalog::Column::Category.eq(category));
     }
 
     // Status Filter

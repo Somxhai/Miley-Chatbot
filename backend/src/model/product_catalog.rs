@@ -3,32 +3,38 @@
 use sea_orm::entity::prelude::*;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, DeriveEntityModel, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel, Eq, Serialize, Deserialize)]
 #[sea_orm(table_name = "product_catalog")]
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub product_id: String,
     pub product_name: String,
-    pub catagory: String,
+    pub category: Option<String>,
     pub supplier_id: String,
     pub supplier_name: String,
     pub stock_quantity: i32,
     pub reorder_level: i32,
     pub reorder_quantity: i32,
-    #[sea_orm(column_type = "Double")]
-    pub unit_price: f64,
+    pub unit_price: Decimal,
     pub date_received: Date,
     pub last_order_date: Date,
     pub expiration_date: Date,
     pub warehouse_location: String,
     pub sales_volume: i32,
-    #[sea_orm(column_type = "Double")]
-    pub inventory_turnover_rate: f64,
+    pub inventory_turnover_rate: Decimal,
     pub status: String,
-    pub ingest_date: Date,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
-pub enum Relation {}
+pub enum Relation {
+    #[sea_orm(has_many = "super::product_promotion::Entity")]
+    ProductPromotion,
+}
+
+impl Related<super::product_promotion::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::ProductPromotion.def()
+    }
+}
 
 impl ActiveModelBehavior for ActiveModel {}
