@@ -29,9 +29,10 @@ async fn main() {
 
     let addr = SocketAddr::from(([127, 0, 0, 1], 3300));
 
+    info!("Successfully serve app! at: {}", addr);
     if let Err(e) = axum_server::bind(addr).serve(app.into_make_service()).await {
         error!("Failed to serve the app: {:?}", e);
     } else {
-        info!("Successfully serve app!");
+        info!("Successfully serve app! at: {}", addr);
     }
 }
