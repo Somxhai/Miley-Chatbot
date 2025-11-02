@@ -33,22 +33,27 @@ async fn get_catalog(
     Query(params): Query<PaginationParams>,
     State(state): State<AppState>,
 ) -> Result<Json<PaginationResponse>, AppError> {
-    let products = &state.data.product_catalogs;
+    let mut products = state.data.product_catalogs.clone();
+
     // Sort ascending for consistent ordering
-    let mut products = products.clone();
     products.sort_by(|a, b| a.product_id.cmp(&b.product_id));
 
-    let batch: Vec<ProductCatalog> = if let Some(cursor) = &params.cursor {
-        products
-            .into_iter()
-            .filter(|p| p.product_id > *cursor)
-            .take(params.limit)
-            .collect()
+    // Use Box<dyn Iterator> to handle cursor pagination
+    let mut iter: Box<dyn Iterator<Item = ProductCatalog>> = if let Some(cursor) = &params.cursor {
+        Box::new(products.into_iter().filter(move |p| &p.product_id > cursor))
     } else {
-        products.into_iter().take(params.limit).collect()
+        Box::new(products.into_iter())
     };
 
-    let next_cursor = batch.last().map(|p| p.product_id.clone());
+    // Take the batch
+    let batch: Vec<ProductCatalog> = iter.by_ref().take(params.limit).collect();
+
+    // Only set next_cursor if there are more items remaining
+    let next_cursor = if iter.next().is_some() {
+        batch.last().map(|p| p.product_id.clone())
+    } else {
+        None
+    };
 
     Ok(Json(PaginationResponse {
         products: batch,
