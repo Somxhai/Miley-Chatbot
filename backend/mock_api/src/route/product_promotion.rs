@@ -95,15 +95,12 @@ async fn get_promotions(
     promotions.sort_by(|a, b| a.promotion_id.cmp(&b.promotion_id));
 
     // Use Box<dyn Iterator> to handle skip_while without type errors
-    let mut iter: Box<dyn Iterator<Item = Promotion>> = if let Some(cursor) = &params.cursor {
-        Box::new(
-            promotions
-                .into_iter()
-                .skip_while(move |p| &p.promotion_id <= cursor),
-        )
-    } else {
-        Box::new(promotions.into_iter())
-    };
+    let mut iter = promotions.into_iter().skip_while(|p| {
+        params
+            .cursor
+            .as_ref()
+            .map_or(false, |cursor| &p.promotion_id > cursor)
+    });
 
     // Take the batch
     let batch: Vec<Promotion> = iter.by_ref().take(params.limit).collect();

@@ -40,11 +40,7 @@ async fn get_catalog(
 
     // Use Box<dyn Iterator> to handle cursor pagination
     let mut iter: Box<dyn Iterator<Item = ProductCatalog>> = if let Some(cursor) = &params.cursor {
-        Box::new(
-            products
-                .into_iter()
-                .skip_while(move |p| &p.product_id <= cursor),
-        )
+        Box::new(products.into_iter().filter(move |p| &p.product_id > cursor))
     } else {
         Box::new(products.into_iter())
     };
