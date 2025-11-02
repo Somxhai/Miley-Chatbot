@@ -4,7 +4,12 @@ use axum::Router;
 use dotenv::dotenv;
 use tracing::{error, info};
 
-use crate::{app::create_app_state, route::product::product_routes};
+use crate::{
+    app::create_app_state,
+    route::{
+        metrics::dashboard_routes, product::product_routes, product_promotion::promotion_routes,
+    },
+};
 
 pub mod app;
 pub mod error;
@@ -21,6 +26,8 @@ async fn main() {
     let app_state = create_app_state().await.expect("State can not be created");
     let app = Router::new()
         .nest("/product", product_routes())
+        .nest("/promotion", promotion_routes())
+        .nest("/metric", dashboard_routes())
         .with_state(app_state);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], 3200));
