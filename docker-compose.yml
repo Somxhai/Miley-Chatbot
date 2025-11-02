@@ -65,30 +65,27 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: hono-backend
-    environment:
-      - TZ=Asia/Bangkok
-      - MILVUS_HOST=milvus
-      - MILVUS_PORT=19530
-      - RASA_URL=http://rasa:5005
     ports:
       - "8000:8000"
     depends_on:
       - standalone
-      - rasa
     restart: unless-stopped
-
-  rasa:
-    image: rasa/rasa:3.6.21-full
-    container_name: rasa
-    command: >
-      run
-      --enable-api
-      --cors "*"
+  postgres:
+    container_name: postgres-db
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-mydb}
     ports:
-      - "5005:5005"
+      - "5432:5432"
     volumes:
-      - ./rasa:/app
-    restart: unless-stopped
+      - ${DOCKER_VOLUME_DIRECTORY:-.}/volumes/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 
 networks:
