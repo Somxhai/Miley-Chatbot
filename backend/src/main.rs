@@ -20,8 +20,9 @@ mod route;
 async fn main() {
     deltalake::aws::register_handlers(None);
     tracing_subscriber::fmt::init();
-    #[cfg(debug_assertions)]
-    dotenv().ok();
+    if std::env::var("APP_ENV").unwrap_or_default() == "local" {
+        dotenv::dotenv().ok();
+    }
 
     let app_state = create_app_state().await.expect("State can not be created");
     let app = Router::new()
