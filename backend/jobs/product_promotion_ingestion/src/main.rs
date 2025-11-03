@@ -25,7 +25,12 @@ struct RootResponse {
 async fn main() -> Result<()> {
     tracing_subscriber::fmt().init();
     #[cfg(debug_assertions)]
-    dotenv::dotenv().ok();
+    {
+        match dotenv::dotenv() {
+            Ok(path) => tracing::info!("Loaded .env from: {:?}", path),
+            Err(_) => tracing::warn!(".env file not found, using system environment variables"),
+        }
+    }
 
     let s3_uri = env::var("S3_URI").expect("Env var S3_URI must be set");
 

@@ -18,8 +18,12 @@ pub mod util;
 #[tokio::main]
 async fn main() {
     tracing_subscriber::fmt::init();
-    if std::env::var("APP_ENV").unwrap_or_default() == "local" {
-        dotenv::dotenv().ok();
+    #[cfg(debug_assertions)]
+    {
+        match dotenv::dotenv() {
+            Ok(path) => tracing::info!("Loaded .env from: {:?}", path),
+            Err(_) => tracing::warn!(".env file not found, using system environment variables"),
+        }
     }
 
     let app_state = create_app_state().await.expect("State can not be created");
