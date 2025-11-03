@@ -23,4 +23,4 @@ rust_decimal = "1.39.0"
 url = "2.5.7"
 
 [workspace]
-members = ["ingestion", "shared", "mock_api", "jobs/product_promotion_ingestion", "migration"]
+members = ["ingestion", "shared", "mock_api", "jobs/product_promotion_ingestion", "migration", "jobs/product_promotion_transformer"]

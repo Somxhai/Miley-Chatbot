@@ -4801,6 +4801,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "product_promotion_transformer"
+version = "0.1.0"
+dependencies = [
+ "aws-config",
+ "aws-sdk-s3",
+ "chrono",
+ "deltalake",
+ "dotenv",
+ "eyre",
+ "futures",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "shared",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "validator 0.20.0",
+]
+
+[[package]]
 name = "prost"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
