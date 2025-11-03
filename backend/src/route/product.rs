@@ -1,12 +1,14 @@
-use std::sync::Arc;
-
+use crate::{app::AppState, error::AppError};
 use axum::extract::{Query, State};
 use axum::routing::post;
 use axum::{Json, Router, routing::get};
+use sea_orm::ColumnTrait;
+use sea_orm::{EntityTrait, PaginatorTrait, QueryFilter, QueryOrder};
+use shared::model::product_catalog::{self};
+use std::sync::Arc;
 
 use deltalake::datafusion::prelude::SessionContext;
-use sea_orm::{ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use shared::delta_lake::open_read;
 
@@ -47,9 +49,6 @@ async fn get_product_catalog_from_data_lake() -> Result<Json<Value>, AppError> {
         "data": records
     })))
 }
-
-use crate::model::product_catalog::{self};
-use crate::{app::AppState, error::AppError};
 
 #[derive(Deserialize)]
 struct ProductQuery {
@@ -103,8 +102,6 @@ pub struct ProductFilter {
     pub page: Option<u64>,
     pub page_size: Option<u64>,
 }
-
-use serde::Serialize;
 
 #[derive(Debug, Serialize)]
 pub struct PaginatedResult<T> {
