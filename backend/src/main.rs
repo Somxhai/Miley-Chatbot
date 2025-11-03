@@ -1,7 +1,6 @@
 use std::net::SocketAddr;
 
 use axum::Router;
-use dotenv::dotenv;
 use tracing::{error, info};
 
 use crate::{
@@ -13,7 +12,6 @@ use crate::{
 
 pub mod app;
 pub mod error;
-pub mod model;
 mod route;
 
 #[tokio::main]

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 // สมมติว่าไฟล์เหล่านี้อยู่ที่ crate root หรือใน mod.rs ที่เหมาะสม
 use crate::app::AppState;
 use crate::error::AppError;
-use crate::model::product_promotion;
+use shared::model::product_promotion;
 
 // --- Router ---
 
