@@ -4786,7 +4786,6 @@ version = "0.1.0"
 dependencies = [
  "aws-config",
  "aws-sdk-s3",
- "bytes",
  "chrono",
  "deltalake",
  "dotenv",
@@ -4796,6 +4795,8 @@ dependencies = [
  "serde_json",
  "shared",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
  "validator 0.20.0",
 ]
 
