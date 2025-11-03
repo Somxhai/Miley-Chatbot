@@ -18,8 +18,9 @@ pub mod util;
 #[tokio::main]
 async fn main() {
     tracing_subscriber::fmt::init();
-    #[cfg(debug_assertions)]
-    dotenv().ok();
+    if std::env::var("APP_ENV").unwrap_or_default() == "local" {
+        dotenv::dotenv().ok();
+    }
 
     let app_state = create_app_state().await.expect("State can not be created");
     let app = Router::new()
@@ -27,11 +28,17 @@ async fn main() {
         .nest("/promotion", promotion_route())
         .with_state(app_state);
 
-    let addr = SocketAddr::from(([127, 0, 0, 1], 3300));
+    let port = std::env::var("PORT")
+        .unwrap_or_else(|_| "3300".to_string())
+        .parse::<u16>()
+        .expect("PORT must be a valid number");
 
+    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+
+    info!("Successfully serve app! at: {}", addr);
     if let Err(e) = axum_server::bind(addr).serve(app.into_make_service()).await {
         error!("Failed to serve the app: {:?}", e);
     } else {
-        info!("Successfully serve app!");
+        info!("Successfully serve app! at: {}", addr);
     }
 }

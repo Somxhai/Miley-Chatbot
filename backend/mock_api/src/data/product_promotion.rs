@@ -25,7 +25,7 @@ pub struct Promotion {
     #[serde(rename = "landing_url")]
     pub landing_url: String,
     #[serde(rename = "is_active")]
-    pub is_active: String,
+    pub is_active: bool,
     #[serde(rename = "created_at")]
     pub created_at: String,
 }
