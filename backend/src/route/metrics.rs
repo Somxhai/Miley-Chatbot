@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -167,16 +169,23 @@ pub struct CombinedKPIMetrics {
     pub product_kpis: ProductKPI,
     pub promotion_kpis: PromotionKPI,
     pub evaluation_timestamp: String,
+    pub analysis_duration_ms: u128,
 }
+
 pub async fn get_combined_kpis(
     State(state): State<AppState>,
 ) -> Result<Json<CombinedKPIMetrics>, AppError> {
+    let start_time = Instant::now(); // start timer
+
     let product_kpis = get_product_kpi(&state.db).await?;
     let promotion_kpis = get_promotion_kpi(&state.db).await?;
+
+    let duration = start_time.elapsed().as_millis(); // measure elapsed time in milliseconds
 
     Ok(Json(CombinedKPIMetrics {
         product_kpis,
         promotion_kpis,
         evaluation_timestamp: chrono::Local::now().to_rfc3339(),
+        analysis_duration_ms: duration, // include duration in response
     }))
 }
