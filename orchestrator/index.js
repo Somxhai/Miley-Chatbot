@@ -11,6 +11,9 @@ import { unmarshall } from "@aws-sdk/util-dynamodb";
 
 dotenv.config();
 
+const PORT = process.env.PORT || 3000;
+const { LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET } = process.env;
+
 // LINE config
 const config = {
 	channelAccessToken: process.env.LINE_CHANNEL_ACCESS_TOKEN,
@@ -40,7 +43,7 @@ const dynamo = new DynamoDBClient({
 const ddb = DynamoDBDocumentClient.from(dynamo);
 
 const SQS_QUEUE_URL = process.env.SQS_QUEUE_URL;
-const DYNAMO_TABLE = "LineMessages";
+const DYNAMO_TABLE = process.env.DYNAMO_TABLE || "LineMessages";
 
 // --- Express app
 const app = express();
@@ -120,7 +123,7 @@ async function saveBotMessage(user_id, text, timestamp) {
 	try {
 		await dynamo.send(
 			new PutItemCommand({
-				TableName: process.env.DYNAMO_TABLE,
+				TableName: DYNAMO_TABLE,
 				Item: {
 					message_id: { S: randomUUID() },
 					user_id: { S: user_id },
@@ -141,7 +144,7 @@ async function getUserMessages(userId) {
 	try {
 		const resp = await dynamo.send(
 			new QueryCommand({
-				TableName: process.env.DYNAMO_TABLE,
+				TableName: DYNAMO_TABLE,
 				KeyConditionExpression: "user_id = :u",
 				ExpressionAttributeValues: { ":u": { S: userId } },
 				ScanIndexForward: false,
@@ -302,12 +305,12 @@ app.post("/qwen", async (req, res) => {
 			processing_ms: Date.now() - t0,
 		});
 	} catch (err) {
-		console.error("❌ /qwen error:", err);
+		console.error("/qwen error:", err);
 		return res.status(500).json({ error: err.message });
 	}
 });
 
+app.get("/", (_req, res) => res.status(200).send("Server is running!"));
+
 // Start server
-app.listen(PORT, () => {
-	console.log(`Server running on :${PORT}`);
-});
+app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
