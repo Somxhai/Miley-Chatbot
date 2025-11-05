@@ -130,6 +130,26 @@ async function postJSON(url, data, apiKey, timeoutMs = 50000) {
 	}
 }
 
+async function saveBotMessage(user_id, text, timestamp) {
+	try {
+		await dynamo.send(
+			new PutItemCommand({
+				TableName: process.env.DYNAMO_TABLE,
+				Item: {
+					message_id: { S: randomUUID() },
+					user_id: { S: user_id },
+					speaker: { S: "Bot" },
+					text: { S: text },
+					timestamp: { N: String(timestamp) }, // <-- ใช้ ms ตรงๆ
+				},
+			})
+		);
+		console.log(`✅ Saved bot message for ${user_id}: ${text}`);
+	} catch (err) {
+		console.error("❌ Failed to save message:", err);
+	}
+}
+
 // Start server
 app.listen(PORT, () => {
 	console.log(`Server running on :${PORT}`);
