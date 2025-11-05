@@ -91,20 +91,6 @@ app.post("/webhook", middleware(config), async (req, res) => {
 	}
 });
 
-async function handleLineEvent(event) {
-	if (event.type !== "message" || event.message?.type !== "text") return;
-
-	const userId = event.source?.userId;
-	const text = event.message?.text ?? "";
-
-	if (userId) {
-		await lineClient.pushMessage(userId, {
-			type: "text",
-			text: `You said: ${text}`,
-		});
-	}
-}
-
 async function postJSON(url, data, apiKey, timeoutMs = 50000) {
 	const ctrl = new AbortController();
 	const t = setTimeout(() => ctrl.abort(), timeoutMs);
