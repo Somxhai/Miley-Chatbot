@@ -150,6 +150,31 @@ async function saveBotMessage(user_id, text, timestamp) {
 	}
 }
 
+async function getUserMessages(userId) {
+	if (!userId) return [];
+	try {
+		const resp = await dynamo.send(
+			new QueryCommand({
+				TableName: process.env.DYNAMO_TABLE,
+				KeyConditionExpression: "user_id = :u",
+				ExpressionAttributeValues: { ":u": { S: userId } },
+				ScanIndexForward: false,
+			})
+		);
+		if (!resp.Items) return [];
+		return resp.Items.map((x) => unmarshall(x))
+			.map((m) => ({
+				speaker: m.speaker || "Customer",
+				text: m.text || "",
+				timestamp: Number(m.timestamp ?? 0), // CHANGED: บังคับเป็น number (กันเป็นสตริง)
+			}))
+			.reverse();
+	} catch (err) {
+		console.error("❌ DynamoDB query error:", err);
+		return [];
+	}
+}
+
 // Start server
 app.listen(PORT, () => {
 	console.log(`Server running on :${PORT}`);
