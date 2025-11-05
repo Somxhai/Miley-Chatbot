@@ -175,6 +175,152 @@ async function getUserMessages(userId) {
 	}
 }
 
+app.post("/qwen", async (req, res) => {
+	const t0 = Date.now();
+	const body = Array.isArray(req.body) ? req.body[0] : req.body;
+
+	const {
+		intent = "unknown",
+		confidence = 0,
+		entities = [],
+		message_id = `qwen-${Date.now()}`,
+		input_text = "",
+		user_id,
+		timestamp = 0,
+		details = null,
+	} = body || {};
+
+	if (!user_id || !message_id)
+		return res.status(400).json({ error: "missing user_id or message_id" });
+
+	console.log("📨 Received from QWEN:", JSON.stringify(body, null, 2));
+
+	try {
+		// 1️⃣ เรียก E5 → ได้ผลลัพธ์สินค้า
+		const e5 = await postJSON(
+			process.env.E5_URL,
+			[body],
+			process.env.E5_API_KEY // CHANGED: ส่ง API Key ให้ E5
+		);
+		console.log("➡️ E5 responded:", e5.status);
+
+		const e5Item = e5?.data?.items?.[0] || {};
+		const e5Results = Array.isArray(e5Item.results) ? e5Item.results : [];
+
+		// 2️⃣ ดึง context จาก DynamoDB
+		const msgs = await getUserMessages(user_id);
+		const context = { messages: msgs, context_size: msgs.length };
+		const qwenPayload = {
+			user_id,
+			input: {
+				intent: intent?.trim() || "unknown",
+				input_text: input_text?.trim() || "",
+				confidence: Number(confidence) || 0,
+				entities: Array.isArray(entities) ? entities : [],
+				timestamp: Number(timestamp) || Date.now(), // ✅ ใช้ milliseconds เหมือน LINE
+				details: details ?? null,
+				facts: {
+					source: "e5", // ✅ fix space
+					topk: e5Item.topk ?? e5Results.length,
+					results: e5Results.map((r) => ({
+						product_id: r.product_id ?? null,
+						product_name: r.product_name ?? r.name ?? null,
+						category:
+							r.catagory ??
+							r.category ??
+							(typeof r.description === "object"
+								? r.description?.category
+								: null) ??
+							null,
+						score: Number(r.score ?? 0),
+						stock_quantity: r.stock_quantity ?? null,
+						unit_price: r.unit_price ?? null,
+						status: r.status ?? null,
+					})),
+				},
+			},
+			context: {
+				// ✅ normalize context messages ทั้งหมดให้ timestamp เป็น ms เช่นเดียวกัน
+				messages: Array.isArray(context?.messages)
+					? context.messages.map((m) => ({
+							...m,
+							timestamp:
+								m.timestamp < 1e12
+									? m.timestamp * 1000 // convert วินาที → มิลลิวินาที
+									: m.timestamp,
+					  }))
+					: [],
+				context_size: Array.isArray(context?.messages)
+					? context.messages.length
+					: 0,
+			},
+			metadata: {
+				message_id,
+				received_at: Date.now(),
+				e5_status: typeof e5?.status === "number" ? e5.status : 502,
+			},
+		};
+
+		console.log(JSON.stringify(qwenPayload, null, 2));
+
+		// 4️⃣ ส่ง reasoning ไป QWEN แล้ว “รอ QWEN ตอบกลับ”
+		const qwenRes = await postJSON(
+			process.env.QWEN_URL,
+			qwenPayload,
+			process.env.QWEN_API_KEY // CHANGED: ส่ง API Key ให้ QWEN
+		);
+		console.log("🤖 QWEN responded:", qwenRes.status);
+
+		const d = qwenRes?.data ?? {};
+		const replyText =
+			d.answer_text ||
+			d.reply_text ||
+			d.reply ||
+			(typeof d === "string" ? d : null) ||
+			"ขอโทษค่ะ ระบบไม่เข้าใจคำถามนี้ 😅";
+
+		// 5️⃣ ส่งข้อความตอบกลับไป LINE
+		const lineRes = await fetch("https://api.line.me/v2/bot/message/push", {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				Authorization: `Bearer ${process.env.LINE_CHANNEL_ACCESS_TOKEN}`,
+			},
+			body: JSON.stringify({
+				to: user_id,
+				messages: [{ type: "text", text: replyText }],
+			}),
+		});
+
+		if (!lineRes.ok) {
+			const errText = await lineRes.text();
+			throw new Error(`LINE push failed: ${errText}`);
+		}
+
+		console.log(`💬 Sent LINE reply to ${user_id}: ${replyText}`);
+
+		// 6️⃣ บันทึกข้อความ Bot ลง DynamoDB
+		await saveBotMessage(user_id, replyText, Date.now());
+
+		const e5Status = typeof e5?.status === "number" ? e5.status : 502; // CHANGED: default สถานะ
+		const qwenStatus =
+			typeof qwenRes?.status === "number" ? qwenRes.status : 502; // CHANGED: default สถานะ
+
+		return res.status(200).json({
+			status: "ok",
+			user_id,
+			message_id,
+			reply_text: replyText,
+			e5_status: e5Status, // CHANGED
+			qwen_status: qwenStatus, // CHANGED
+			processing_ms: Date.now() - t0,
+		});
+	} catch (err) {
+		console.error("❌ /qwen error:", err);
+		return res.status(500).json({ error: err.message });
+	}
+});
+
 // Start server
 app.listen(PORT, () => {
 	console.log(`Server running on :${PORT}`);
