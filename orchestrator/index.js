@@ -105,6 +105,31 @@ async function handleLineEvent(event) {
 	}
 }
 
+async function postJSON(url, data, apiKey, timeoutMs = 50000) {
+	const ctrl = new AbortController();
+	const t = setTimeout(() => ctrl.abort(), timeoutMs);
+	try {
+		const r = await fetch(url, {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+			},
+			body: JSON.stringify(data),
+			signal: ctrl.signal,
+		});
+		const text = await r.text();
+		clearTimeout(t);
+		try {
+			return { ok: r.ok, status: r.status, data: JSON.parse(text) };
+		} catch {
+			return { ok: r.ok, status: r.status, data: text };
+		}
+	} catch (e) {
+		clearTimeout(t);
+		return { ok: false, status: 502, data: { error: e.message } };
+	}
+}
+
 // Start server
 app.listen(PORT, () => {
 	console.log(`Server running on :${PORT}`);
