@@ -132,7 +132,7 @@ try:
     ON CONFLICT (product_id)
     DO UPDATE SET
         product_name = EXCLUDED.product_name,
-        catagory = EXCLUDED.catagory,
+        category = EXCLUDED.catagory,
         supplier_id = EXCLUDED.supplier_id,
         supplier_name = EXCLUDED.supplier_name,
         stock_quantity = EXCLUDED.stock_quantity,
