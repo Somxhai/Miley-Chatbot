@@ -16,7 +16,7 @@ pub mod error;
 mod route;
 
 #[tokio::main]
-async fn main() {
+async fn main() -> eyre::Result<()> {
     deltalake::aws::register_handlers(None);
     tracing_subscriber::fmt::init();
     #[cfg(debug_assertions)]
@@ -44,4 +44,5 @@ async fn main() {
     } else {
         info!("Successfully serve app!");
     }
+    Ok(())
 }
