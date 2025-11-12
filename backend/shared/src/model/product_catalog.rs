@@ -23,6 +23,7 @@ pub struct Model {
     pub sales_volume: i32,
     pub inventory_turnover_rate: Decimal,
     pub status: String,
+    pub description: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
