@@ -1126,6 +1126,7 @@ dependencies = [
  "chrono",
  "deltalake",
  "dotenv",
+ "migration",
  "redis",
  "rust_decimal",
  "sea-orm",
