@@ -1,3 +1,4 @@
+use migration::{Migrator, MigratorTrait};
 use std::net::SocketAddr;
 
 use axum::Router;
@@ -15,7 +16,7 @@ pub mod error;
 mod route;
 
 #[tokio::main]
-async fn main() {
+async fn main() -> eyre::Result<()> {
     deltalake::aws::register_handlers(None);
     tracing_subscriber::fmt::init();
     #[cfg(debug_assertions)]
@@ -27,6 +28,9 @@ async fn main() {
     }
 
     let app_state = create_app_state().await.expect("State can not be created");
+
+    Migrator::up(&app_state.db, None).await?;
+
     let app = Router::new()
         .nest("/product", product_routes())
         .nest("/promotion", promotion_routes())
@@ -40,4 +44,5 @@ async fn main() {
     } else {
         info!("Successfully serve app!");
     }
+    Ok(())
 }

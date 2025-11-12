@@ -76,6 +76,7 @@ df_transformed = df \
     .withColumn("sales_volume", coalesce(col("sales_volume").cast(IntegerType()), lit(0))) \
     .withColumn("inventory_turnover_rate", coalesce(col("inventory_turnover_rate").cast(DoubleType()), lit(0.0))) \
     .withColumn("status", coalesce(col("status").cast(StringType()), lit(""))) \
+    .withColumn("description", coalesce(col("description").cast(StringType()), lit(""))) \
     .withColumn("ingest_date", coalesce(col("ingest_date").cast(DateType()), lit("1970-01-01").cast(DateType())))  # ใช้จาก Delta Table
 
 # ====== 3. ทำความสะอาดข้อมูล ======
@@ -146,6 +147,7 @@ try:
         sales_volume = EXCLUDED.sales_volume,
         inventory_turnover_rate = EXCLUDED.inventory_turnover_rate,
         status = EXCLUDED.status,
+        description = EXCLUDED.description,
         ingest_date = EXCLUDED.ingest_date  -- ใช้จาก Delta Table
     """
 
