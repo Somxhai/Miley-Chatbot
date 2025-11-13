@@ -25,4 +25,4 @@ url = "2.5.7"
 eyre = "0.6.12"
 
 [workspace]
-members = ["ingestion", "shared", "mock_api", "jobs/product_promotion_ingestion", "migration", "jobs/product_promotion_transformer"]
+members = ["ingestion", "shared", "mock_api", "jobs/product_promotion_ingestion", "migration", "jobs/product_promotion_transformer", "jobs/product_catalog_ingestion", "jobs/product_catalog_transformer"]
