@@ -136,7 +136,7 @@ async fn get_dashboard(State(state): State<AppState>) -> Result<Json<Dashboard>,
         .iter()
         .filter(|p| {
             let days_until = (p.expiration_date - today).num_days();
-            days_until <= 30 && days_until >= 0
+            (0..=30).contains(&days_until)
         })
         .count() as u64;
 

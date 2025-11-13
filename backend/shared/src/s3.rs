@@ -17,6 +17,6 @@ pub fn s3_store() -> Arc<dyn deltalake::ObjectStore> {
         .build()
         .expect("Failed to create S3 object store");
 
-    let store = Arc::new(s3_store) as Arc<dyn ObjectStore>;
-    store
+    
+    (Arc::new(s3_store) as Arc<dyn ObjectStore>) as _
 }

@@ -36,7 +36,6 @@ pub async fn open_write() -> DeltaResult<DeltaOps> {
             // If table doesn’t exist, create one with empty schema
             let ops = DeltaOps::try_from_uri(table_uri.clone()).await?;
             ops.create().with_table_name("raw_data").await?;
-            DeltaOps::try_from_uri(table_uri).await.map_err(Into::into)
-        }
+            DeltaOps::try_from_uri(table_uri).await}
     }
 }
