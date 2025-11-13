@@ -34,4 +34,6 @@ pub struct ProductCatalog {
     pub inventory_turnover_rate: f64,
     #[serde(rename = "Status")]
     pub status: String,
+    #[serde(rename = "Description")]
+    pub description: Option<String>,
 }
