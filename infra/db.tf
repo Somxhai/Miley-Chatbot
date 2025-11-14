@@ -15,6 +15,7 @@ resource "aws_db_instance" "app_db" {
   engine            = "postgres"
   engine_version    = "17.6"
   instance_class    = "db.m5d.large"
+  db_name           = "main"
 
   # Credentials (Use variables for production)
   username = var.db_username
