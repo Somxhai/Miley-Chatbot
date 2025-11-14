@@ -20,42 +20,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 🛠️ Setup Rust Toolchain
+      - name: Setup Rust Toolchain
         uses: actions-rs/toolchain@v1
         with:
           toolchain: stable
           override: true
 
-      - name: Cache Rust Registry
+      # CACHE FOR WORKSPACE IN ./backend
+      - name: Cache Rust (workspace)
         uses: actions/cache@v3
         with:
-          path: ~/.cargo/registry
-          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('backend/**/Cargo.lock') }}
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            backend/target
+          key: ${{ runner.os }}-rust-${{ hashFiles('backend/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-rust-
 
-      - name: Cache Rust Target
-        uses: actions/cache@v3
-        with:
-          path: backend/target
-          key: ${{ runner.os }}-cargo-target-${{ hashFiles('backend/**/Cargo.lock') }}
-
-      - name: ⚙️ Build --release
+      - name: Build --release
         run: cargo build --verbose --release
         working-directory: ./backend
 
-      - name: 🧪 Run tests
+      - name: Run tests
         run: cargo test --verbose
         working-directory: ./backend
 
-      - name: 🔑 Configure AWS Credentials (OIDC)
+      - name: Configure AWS Credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ env.IAM_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: 🖥️ Login to Amazon ECR
+      - name: Login to Amazon ECR
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: 🛠️ Build and Push Docker Image
+      - name: Build and Push Docker Image
         env:
           ECR_REGISTRY: ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com
           IMAGE_URI: ${{ env.ECR_REGISTRY }}/${{ env.BACKEND_ECR_REPO }}
@@ -65,9 +65,8 @@ jobs:
           docker tag $IMAGE_URI:$IMAGE_TAG $IMAGE_URI:latest
           docker push $IMAGE_URI:$IMAGE_TAG
           docker push $IMAGE_URI:latest
-          echo "Image pushed: $IMAGE_URI:latest"
 
-      - name: 💾 Save Image URI for Deployment
+      - name: Save Image URI for Deployment
         run: |
           echo "ECR_IMAGE_TAG=${IMAGE_URI}:${IMAGE_TAG}" >> $GITHUB_ENV
           echo "ECR_IMAGE_LATEST=${IMAGE_URI}:latest" >> $GITHUB_ENV
