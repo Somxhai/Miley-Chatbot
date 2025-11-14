@@ -23,3 +23,7 @@ output "rds_secret_arn" {
   value       = aws_secretsmanager_secret.db_password.arn
 }
 
+output "repository_url" {
+  description = "The URL of the Backend ECR Repository"
+  value       = aws_ecr_repository.backend_ecr.repository_url
+}
