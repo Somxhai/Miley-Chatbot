@@ -26,14 +26,7 @@ struct RootResponse {
 async fn main() -> Result<()> {
     tracing_subscriber::fmt().init();
 
-    #[cfg(debug_assertions)]
-    {
-        match dotenv::dotenv() {
-            Ok(path) => tracing::info!("Loaded .env from: {:?}", path),
-            Err(_) => tracing::warn!(".env file not found, using system environment variables"),
-        }
-    }
-
+    dotenv::dotenv().ok();
     let s3_uri = env::var("S3_URI").expect("Env var S3_URI must be set");
 
     let products = get_all_products().await?;
@@ -113,6 +106,7 @@ async fn get_all_products() -> Result<Vec<ProductCatalog>> {
         .push("catalog");
 
     url.set_query(Some("limit=100"));
+    info!("Fetching to {}", url.as_str());
 
     loop {
         let resp = http_client
@@ -165,12 +159,6 @@ async fn write_report(result: &ValidateResult, s3_uri: String) -> Result<()> {
     };
     let json = serde_json::to_vec_pretty(&report)?;
 
-    // let region = env::var("AWS_REGION").unwrap_or_else(|_| "ap-southeast-2".to_string());
-    // let config = aws_config::from_env()
-    //     .region(aws_sdk_s3::config::Region::new(region))
-    //     .load()
-    //     .await;
-    // Load AWS config
     let config = aws_config::load_from_env().await;
     let client = aws_sdk_s3::Client::new(&config);
     let bucket: String = s3_uri

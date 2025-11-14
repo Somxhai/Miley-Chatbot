@@ -18,13 +18,7 @@ use tracing::info;
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt().init();
-    #[cfg(debug_assertions)]
-    {
-        match dotenv::dotenv() {
-            Ok(path) => tracing::info!("Loaded .env from: {:?}", path),
-            Err(_) => tracing::warn!(".env file not found, using system environment variables"),
-        }
-    }
+    dotenv::dotenv().ok();
     deltalake::aws::register_handlers(None);
 
     // Setup PostgreSQL connection pool
