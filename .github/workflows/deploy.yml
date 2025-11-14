@@ -1,4 +1,4 @@
-name: Deploy to AWS
+name: Build and Publish Backend
 
 on:
   push:
@@ -9,17 +9,23 @@ on:
 
 env:
   AWS_REGION: ap-southeast-2
+  # --- REQUIRED GITHUB ENVIRONMENT VARIABLES ---
+  # These must be set in your 'AWS' environment in GitHub settings
+  # IAM_ROLE_ARN: arn:aws:iam::123456789012:role/your-github-oidc-role
+  # AWS_ACCOUNT_ID: 123456789012
+  # BACKEND_ECR_REPO: my-app-backend
 
 jobs:
   backend:
     runs-on: ubuntu-latest
     environment: AWS
     permissions:
-      id-token: write
-      contents: read
+      id-token: write # Required for OIDC
+      contents: read  # Required for checkout
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
       - name: Setup Rust Toolchain
         uses: actions-rs/toolchain@v1
@@ -27,7 +33,6 @@ jobs:
           toolchain: stable
           override: true
 
-      # CACHE FOR WORKSPACE IN ./backend
       - name: Cache Rust (workspace)
         uses: actions/cache@v3
         with:
@@ -39,35 +44,38 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-rust-
 
-      - name: Build --release
-        run: cargo build --verbose --release
-        working-directory: ./backend
-
       - name: Run tests
         run: cargo test --verbose
         working-directory: ./backend
 
+      # --- Steps below only run on PUSH events, not PULL REQUESTS ---
+
       - name: Configure AWS Credentials (OIDC)
+        if: github.event_name != 'pull_request'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ env.IAM_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Login to Amazon ECR
+        if: github.event_name != 'pull_request'
         uses: aws-actions/amazon-ecr-login@v2
 
       - name: Build and Push Docker Image
+        if: github.event_name != 'pull_request'
         env:
           ECR_REGISTRY: ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com
           IMAGE_URI: ${{ env.ECR_REGISTRY }}/${{ env.BACKEND_ECR_REPO }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
+          # This build command now assumes 'backend/Dockerfile' is a multi-stage build
           docker build -t $IMAGE_URI:$IMAGE_TAG ./backend
           docker tag $IMAGE_URI:$IMAGE_TAG $IMAGE_URI:latest
           docker push $IMAGE_URI:$IMAGE_TAG
           docker push $IMAGE_URI:latest
 
       - name: Save Image URI for Deployment
+        if: github.event_name != 'pull_request'
         run: |
           echo "ECR_IMAGE_TAG=${IMAGE_URI}:${IMAGE_TAG}" >> $GITHUB_ENV
           echo "ECR_IMAGE_LATEST=${IMAGE_URI}:latest" >> $GITHUB_ENV
