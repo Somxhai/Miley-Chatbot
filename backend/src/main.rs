@@ -37,12 +37,14 @@ async fn main() -> eyre::Result<()> {
         .nest("/metric", dashboard_routes())
         .with_state(app_state);
 
-    let addr = SocketAddr::from(([127, 0, 0, 1], 3200));
-
-    if let Err(e) = axum_server::bind(addr).serve(app.into_make_service()).await {
-        error!("Failed to serve the app: {:?}", e);
-    } else {
-        info!("Successfully serve app!");
-    }
+    // let addr = SocketAddr::from(([127, 0, 0, 1], 3200));
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    // if let Err(e) = axum_server::bind(addr).serve(app.into_make_service()).await {
+    //     error!("Failed to serve the app: {:?}", e);
+    // } else {
+    //     info!("Successfully serve app!");
+    // }
+    axum::serve(listener, app).await.unwrap();
+    info!("Server listening on http://0.0.0.0:3000");
     Ok(())
 }
