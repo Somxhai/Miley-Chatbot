@@ -3979,6 +3979,7 @@ dependencies = [
  "chrono",
  "csv",
  "dotenv",
+ "rust_decimal",
  "sea-orm",
  "serde",
  "serde_json",
@@ -3987,6 +3988,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -4645,12 +4647,14 @@ dependencies = [
  "dotenv",
  "eyre",
  "reqwest",
+ "rust_decimal",
  "serde",
  "serde_json",
  "shared",
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
  "validator 0.20.0",
 ]
 
