@@ -1,8 +1,6 @@
-use std::net::SocketAddr;
-
-use axum::{Router, http::StatusCode, routing::get};
+use axum::{Router, routing::get};
 use dotenv::dotenv;
-use tracing::{error, info};
+use tracing::info;
 
 use crate::{
     app::create_app_state,
@@ -19,13 +17,6 @@ pub mod util;
 async fn main() {
     tracing_subscriber::fmt::init();
     dotenv().ok();
-    // #[cfg(debug_assertions)]
-    // {
-    //     match dotenv::dotenv() {
-    //         Ok(path) => tracing::info!("Loaded .env from: {:?}", path),
-    //         Err(_) => tracing::warn!(".env file not found, using system environment variables"),
-    //     }
-    // }
 
     let app_state = create_app_state().await.expect("State can not be created");
 
@@ -44,7 +35,7 @@ async fn main() {
         .await
         .unwrap();
     axum::serve(listener, app).await.unwrap();
-    info!("Server listening on http://0.0.0.0:3000");
+    info!("Server listening on http://0.0.0.0:{}", port);
 }
 
 async fn health() -> String {
