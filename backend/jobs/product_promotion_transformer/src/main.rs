@@ -13,7 +13,7 @@ use futures::stream::StreamExt;
 use shared::delta_lake::open_read;
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::sync::Arc;
-use tracing::info;
+use tracing::{error, info}; // <-- เพิ่ม error
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -67,11 +67,56 @@ async fn main() -> Result<()> {
 
         // Insert into PostgreSQL in chunks to avoid parameter limit (65535)
         const CHUNK_SIZE: usize = 1000;
-        for chunk in rows.chunks(CHUNK_SIZE) {
-            insert_into_postgres(&pool, column_names.as_ref().unwrap(), chunk).await?;
+        for (chunk_index, chunk) in rows.chunks(CHUNK_SIZE).enumerate() {
+            // *** ลบการ log product_id เดิมจากตรงนี้ ***
+            // log_product_ids_in_chunk(column_names.as_ref().unwrap(), chunk);
+
+            let total_chunks = (rows.len() as f64 / CHUNK_SIZE as f64).ceil() as usize;
+
+            // Log which chunk we are trying
+            info!(
+                "Attempting to insert chunk {}/{} of batch {}",
+                chunk_index + 1,
+                total_chunks,
+                batch_count
+            );
+
+            // Get the product IDs in this specific chunk
+            let product_ids_in_chunk =
+                get_product_ids_in_chunk(column_names.as_ref().unwrap(), chunk);
+
+            match insert_into_postgres(&pool, column_names.as_ref().unwrap(), chunk).await {
+                Ok(_) => {
+                    // This chunk was successful
+                    info!(
+                        "Chunk {}/{} of batch {} inserted successfully",
+                        chunk_index + 1,
+                        total_chunks,
+                        batch_count
+                    );
+                }
+                Err(e) => {
+                    // This chunk failed!
+                    error!(
+                        "Failed to insert chunk {}/{} of batch {}. Error: {}",
+                        chunk_index + 1,
+                        total_chunks,
+                        batch_count,
+                        e
+                    );
+                    error!(
+                        "The failing chunk contained the following {} product_ids: {:?}",
+                        product_ids_in_chunk.len(),
+                        product_ids_in_chunk
+                    );
+
+                    // Propagate the error to stop the program
+                    return Err(e);
+                }
+            }
         }
 
-        info!("Batch {} inserted successfully", batch_count);
+        info!("Batch {} processed successfully", batch_count); // เปลี่ยนจาก inserted -> processed
     }
 
     info!(
@@ -172,6 +217,27 @@ fn array_value_to_string(array: &ArrayRef, index: usize) -> String {
     }
 }
 
+/// *** เปลี่ยนชื่อและ return type ของฟังก์ชัน ***
+/// Get all product_ids in the current chunk
+fn get_product_ids_in_chunk(
+    column_names: &[String],
+    rows: &[Vec<Option<String>>],
+) -> Vec<Option<String>> {
+    // Find the product_id column index
+    let product_id_idx = match column_names.iter().position(|name| name == "product_id") {
+        Some(idx) => idx,
+        None => {
+            tracing::warn!("'product_id' column not found in batch. Cannot log IDs.");
+            return Vec::new();
+        }
+    };
+
+    // Collect all product_ids in this chunk for debugging
+    rows.iter()
+        .map(|row| row.get(product_id_idx).cloned().flatten())
+        .collect()
+}
+
 /// Insert rows into PostgreSQL with proper type casting for UUID and other types
 async fn insert_into_postgres(
     pool: &PgPool,
@@ -181,6 +247,23 @@ async fn insert_into_postgres(
     if rows.is_empty() {
         return Ok(());
     }
+
+    // --- โค้ดส่วนนี้ถูกย้ายไปที่ฟังก์ชัน `log_product_ids_in_chunk` ---
+    //
+    // Find the product_id column index
+    // let product_id_idx = column_names
+    //     .iter()
+    //     .position(|name| name == "product_id")
+    //     .expect("product_id column not found"); // Or handle more gracefully
+    //
+    // // Log all product_ids in this chunk for debugging
+    // let ids_in_chunk: Vec<Option<String>> = rows
+    //     .iter()
+    //     .map(|row| row[product_id_idx].clone())
+    //     .collect();
+    //
+    // info!("Attempting to insert/update with product_ids: {:?}", ids_in_chunk);
+    // --- สิ้นสุดส่วนที่ย้าย ---
 
     // Define which columns need type casting
     let uuid_columns = vec!["promotion_id"];
@@ -262,7 +345,7 @@ async fn insert_into_postgres(
         sqlx_query = sqlx_query.bind(param);
     }
 
-    sqlx_query.execute(pool).await?;
+    sqlx_query.execute(pool).await?; // <- Error จะยังคงเกิดขึ้นที่นี่
 
     Ok(())
 }
