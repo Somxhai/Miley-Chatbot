@@ -6,33 +6,37 @@ import numpy as np
 from pymilvus import connections, FieldSchema, CollectionSchema, DataType, Collection, utility
 import psycopg2
 from psycopg2.extras import RealDictCursor
+from dotenv import load_dotenv
 
 # ให้ print ภาษาไทยได้สบาย
 sys.stdout.reconfigure(encoding='utf-8')
 
 # ---------- MILVUS CONFIG ----------
-MILVUS_HOST = os.getenv("MILVUS_HOST", "localhost")
-MILVUS_PORT = os.getenv("MILVUS_PORT", "19530")
-DB_NAME     = os.getenv("MILVUS_DB", "default")
+# Load environment variables from .env file
+load_dotenv()
 
-CATALOG_COLL      = os.getenv("CATALOG_COLL", "product_catalog")
-PROMOTION_COLL    = os.getenv("PROMOTION_COLL", "product_promotion")
-INDEX_NAME        = os.getenv("INDEX_NAME", "hnsw_ip")
+MILVUS_HOST = os.getenv("MILVUS_HOST")
+MILVUS_PORT = os.getenv("MILVUS_PORT")
+DB_NAME     = os.getenv("MILVUS_DB")
 
-DIM    = int(os.getenv("EMBED_DIM", "384"))
-METRIC = os.getenv("METRIC", "IP").upper()  # "IP" (dot product)
+CATALOG_COLL      = os.getenv("CATALOG_COLL")
+PROMOTION_COLL    = os.getenv("PROMOTION_COLL")
+INDEX_NAME        = os.getenv("INDEX_NAME")
+
+DIM    = int(os.getenv("EMBED_DIM"))
+METRIC = os.getenv("METRIC").upper()  # "IP" (dot product)
 
 # ---------- EMBEDDING CONFIG ----------
-EMB_URL   = os.getenv("EMB_URL", "http://localhost:8080")
-EMB_MODEL = os.getenv("MODEL_ID", "intfloat/multilingual-e5-small")
-BATCH     = int(os.getenv("BATCH", "128"))
+EMB_URL   = os.getenv("EMB_URL")
+EMB_MODEL = os.getenv("MODEL_ID")
+BATCH     = int(os.getenv("BATCH"))
 
 # ---------- RDS CONFIG (POSTGRES) ----------
-PG_HOST = os.getenv("PG_HOST", "miley-primary-database.cpmeykwcu28o.ap-southeast-2.rds.amazonaws.com")
-PG_PORT = int(os.getenv("PG_PORT", "5432"))
-PG_DB   = os.getenv("PG_DB", "main")
-PG_USER = os.getenv("PG_USER", "somchai")
-PG_PASS = os.getenv("PG_PASS", "9dxspFePPHPeI=%t")
+PG_HOST = os.getenv("PG_HOST")
+PG_PORT = int(os.getenv("PG_PORT"))
+PG_DB   = os.getenv("PG_DB")
+PG_USER = os.getenv("PG_USER")
+PG_PASS = os.getenv("PG_PASS")
 
 # ---------- EMBED HELPER ----------
 def normalize_rows(x: np.ndarray) -> np.ndarray:

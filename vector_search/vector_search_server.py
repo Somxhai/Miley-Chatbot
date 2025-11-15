@@ -8,8 +8,12 @@ import numpy as np
 from pymilvus import connections, Collection, utility
 import psycopg2
 from psycopg2.extras import RealDictCursor
+from dotenv import load_dotenv
 
 # ===== LOGGING CONFIG =====
+# Load environment variables from .env file
+load_dotenv()
+
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 
 logging.basicConfig(
@@ -24,30 +28,30 @@ logging.basicConfig(
 logger = logging.getLogger("miley_product_search")
 
 # ===== CONFIG =====
-MILVUS_HOST = os.getenv("MILVUS_HOST", "localhost")
-MILVUS_PORT = os.getenv("MILVUS_PORT", "19530")
-DB_NAME     = os.getenv("MILVUS_DB", "default")
+MILVUS_HOST = os.getenv("MILVUS_HOST")
+MILVUS_PORT = os.getenv("MILVUS_PORT")
+DB_NAME     = os.getenv("MILVUS_DB")
 
 # Milvus collection สำหรับสินค้า
-CATALOG_COLLECTION_NAME = os.getenv("COLLECTION_NAME", "product_catalog")
+CATALOG_COLLECTION_NAME = os.getenv("CATALOG_COLL")
 
 # Milvus collection สำหรับโปรโมชัน
-PROMO_COLLECTION_NAME = os.getenv("PROMO_COLLECTION_NAME", "product_promotion")
+PROMO_COLLECTION_NAME = os.getenv("PROMOTION_COLL")
 
-EMBED_DIM   = int(os.getenv("EMBED_DIM", "384"))
-METRIC      = "IP"
-TOPK        = int(os.getenv("TOPK", "5"))
+EMBED_DIM   = int(os.getenv("EMBED_DIM"))
+METRIC      = os.getenv("METRIC")
+TOPK        = int(os.getenv("TOPK"))
 
-EMB_URL     = os.getenv("EMB_URL", "http://localhost:8080")
-MODEL_ID    = os.getenv("MODEL_ID", "intfloat/multilingual-e5-small")
-EMB_TIMEOUT = int(os.getenv("EMB_TIMEOUT", "30"))
+EMB_URL     = os.getenv("EMB_URL")
+MODEL_ID    = os.getenv("MODEL_ID")
+EMB_TIMEOUT = int(os.getenv("EMB_TIMEOUT"))
 
 # ===== RDS CONFIG (PostgreSQL) =====
-PG_HOST = os.getenv("PG_HOST", "miley-primary-database.cpmeykwcu28o.ap-southeast-2.rds.amazonaws.com")
-PG_PORT = int(os.getenv("PG_PORT", "5432"))
-PG_DB   = os.getenv("PG_DB", "main")
-PG_USER = os.getenv("PG_USER", "somchai")
-PG_PASS = os.getenv("PG_PASS", "9dxspFePPHPeI=%t")
+PG_HOST = os.getenv("PG_HOST")
+PG_PORT = int(os.getenv("PG_PORT"))
+PG_DB   = os.getenv("PG_DB")
+PG_USER = os.getenv("PG_USER")
+PG_PASS = os.getenv("PG_PASS")
 
 # ===== Fields in Milvus (สินค้า) =====
 ID_FIELD   = "product_id"
