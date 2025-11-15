@@ -7,6 +7,7 @@ use axum::{
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use uuid::Uuid;
 
 pub fn promotion_route() -> Router<AppState> {
     Router::new()
@@ -16,7 +17,7 @@ pub fn promotion_route() -> Router<AppState> {
 
 #[derive(Debug, Deserialize)]
 pub struct PromotionParams {
-    product_ids: Vec<String>,
+    product_ids: Vec<Uuid>,
     until_date: Option<NaiveDate>,
 }
 
@@ -30,18 +31,16 @@ async fn get_promotions_by_product_id(
     Json(params): Json<PromotionParams>,
 ) -> Result<Json<PromotionResponse>, AppError> {
     let all_promotions = state.data.promotions.clone();
-
-    let product_id_set: HashSet<String> = params.product_ids.into_iter().collect();
+    let product_id_set: HashSet<Uuid> = params.product_ids.into_iter().collect();
 
     let matching_promotions: Vec<Promotion> = all_promotions
         .into_iter()
         .filter(|p| {
             let contain_id = product_id_set.contains(&p.product_id);
             let within_date = params.until_date.map_or(true, |until_date| {
-                NaiveDate::parse_from_str(&p.end_at, "%Y-%m-%d %H:%M:%S%#z")
-                    .map_or(false, |end_at| end_at <= until_date)
+                // end_at is now NaiveDateTime, extract just the date part
+                p.end_at <= until_date
             });
-
             contain_id && within_date
         })
         .collect();
@@ -57,17 +56,18 @@ fn default_limit() -> usize {
 
 #[derive(Debug, Deserialize)]
 pub struct PromotionQueryParams {
-    product_ids: Option<Vec<String>>, // optional filter by product_ids
-    until_date: Option<NaiveDate>,    // optional date filter
+    product_ids: Option<Vec<Uuid>>, // optional filter by product_ids
+    until_date: Option<NaiveDate>,  // optional date filter
     #[serde(default = "default_limit")]
     limit: usize,
-    cursor: Option<String>, // for pagination
+    cursor: Option<Uuid>, // for pagination
 }
+
 #[derive(Debug, Serialize)]
 struct PromotionPaginationResponse {
     promotions: Vec<Promotion>,
     #[serde(rename = "nextCursor")]
-    next_cursor: Option<String>,
+    next_cursor: Option<Uuid>,
     limit: usize,
 }
 
@@ -79,35 +79,39 @@ async fn get_promotions(
 
     // Optional filter by product_ids
     if let Some(product_ids) = &params.product_ids {
-        let product_id_set: HashSet<String> = product_ids.iter().cloned().collect();
+        let product_id_set: HashSet<Uuid> = product_ids.iter().cloned().collect();
         promotions.retain(|p| product_id_set.contains(&p.product_id));
     }
 
     // Optional filter by until_date
     if let Some(until_date) = params.until_date {
         promotions.retain(|p| {
-            NaiveDate::parse_from_str(&p.end_at, "%Y-%m-%d %H:%M:%S%#z")
-                .map_or(false, |end_at| end_at <= until_date)
+            // end_at is now NaiveDateTime, extract just the date part
+            p.end_at <= until_date
         });
     }
 
     // Sort by promotion_id for consistent ordering
     promotions.sort_by(|a, b| a.promotion_id.cmp(&b.promotion_id));
 
-    // Use Box<dyn Iterator> to handle skip_while without type errors
-    let mut iter = promotions.into_iter().skip_while(|p| {
-        params
-            .cursor
-            .as_ref()
-            .map_or(false, |cursor| &p.promotion_id > cursor)
-    });
+    // Skip to cursor position if provided
+    let start_index = if let Some(cursor) = &params.cursor {
+        promotions
+            .iter()
+            .position(|p| &p.promotion_id == cursor)
+            .map(|idx| idx + 1)
+            .unwrap_or(0)
+    } else {
+        0
+    };
 
     // Take the batch
-    let batch: Vec<Promotion> = iter.by_ref().take(params.limit).collect();
+    let end_index = (start_index + params.limit).min(promotions.len());
+    let batch: Vec<Promotion> = promotions[start_index..end_index].to_vec();
 
     // Only set next_cursor if there are more items remaining
-    let next_cursor = if iter.next().is_some() {
-        batch.last().map(|p| p.promotion_id.clone())
+    let next_cursor = if end_index < promotions.len() {
+        batch.last().map(|p| p.promotion_id)
     } else {
         None
     };

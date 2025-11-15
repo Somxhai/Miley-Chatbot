@@ -24,13 +24,7 @@ struct RootResponse {
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt().init();
-    #[cfg(debug_assertions)]
-    {
-        match dotenv::dotenv() {
-            Ok(path) => tracing::info!("Loaded .env from: {:?}", path),
-            Err(_) => tracing::warn!(".env file not found, using system environment variables"),
-        }
-    }
+    dotenv::dotenv().ok();
 
     let s3_uri = env::var("S3_URI").expect("Env var S3_URI must be set");
 
@@ -66,6 +60,7 @@ pub struct ValidateResult {
 }
 
 fn validate_promos(promos: Vec<Promotion>) -> ValidateResult {
+    info!("Validating promotions");
     let mut valid_promos = Vec::new();
     let mut field_errors: HashMap<String, usize> = HashMap::new();
     let mut invalid_count = 0;
@@ -98,6 +93,7 @@ fn validate_promos(promos: Vec<Promotion>) -> ValidateResult {
 }
 
 async fn get_all_promos() -> Result<Vec<Promotion>> {
+    info!("Fetching promotions");
     let api_url = env::var("MOCK_API_URL").expect("Env var API_URL must be set");
     let mut url = Url::parse(&api_url)?;
 
@@ -121,6 +117,7 @@ async fn get_all_promos() -> Result<Vec<Promotion>> {
             .await?;
 
         let next_cursor = resp.next_cursor;
+        info!("{}", next_cursor.as_deref().unwrap_or("None"));
 
         promos.extend(resp.promotions);
 

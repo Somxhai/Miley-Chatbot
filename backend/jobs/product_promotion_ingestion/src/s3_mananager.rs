@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::model::Promotion;
-use chrono::{NaiveDateTime, TimeZone};
+use chrono::{NaiveDateTime, TimeZone, Utc};
 use deltalake::arrow::{
     array::RecordBatch,
     datatypes::{DataType, Field, Schema, TimeUnit},
@@ -11,71 +11,100 @@ pub fn build_arrow_from_promos(
     schema: Arc<Schema>,
     promos: &[Promotion],
 ) -> Result<RecordBatch, deltalake::arrow::error::ArrowError> {
-    use chrono::Utc;
     use deltalake::arrow::array::{
-        BooleanArray, Float64Array, Int64Array, StringArray, TimestampMicrosecondArray,
+        BooleanArray, Float64Array, Int32Array, StringArray, TimestampMicrosecondArray,
     };
 
     let n = promos.len();
 
-    // Helper to convert Option<NaiveDateTime> to microseconds UTC
-    let dt_to_micros = |dt: Option<NaiveDateTime>| -> Option<i64> {
-        dt.map(|d| Utc.from_utc_datetime(&d).timestamp_micros())
+    // Helper to convert NaiveDateTime to microseconds UTC
+    let dt_to_micros = |dt: &NaiveDateTime| -> i64 { Utc.from_utc_datetime(dt).timestamp_micros() };
+
+    // Helper to convert Option<Decimal> to Option<f64>
+    let decimal_to_f64 = |dec: &Option<rust_decimal::Decimal>| -> Option<f64> {
+        dec.and_then(|d| d.to_string().parse::<f64>().ok())
     };
 
     // Convert Promotion fields to Arrow arrays
     let promotion_id_array = StringArray::from(
         promos
             .iter()
-            .map(|p| Some(p.promotion_id.as_str()))
+            .map(|p| Some(p.promotion_id.to_string()))
             .collect::<Vec<_>>(),
     );
+
     let product_id_array = StringArray::from(
         promos
             .iter()
-            .map(|p| Some(p.product_id.as_str()))
+            .map(|p| Some(p.product_id.to_string()))
             .collect::<Vec<_>>(),
     );
+
     let name_array = StringArray::from(
         promos
             .iter()
             .map(|p| Some(p.name.as_str()))
             .collect::<Vec<_>>(),
     );
+
     let description_array = StringArray::from(
         promos
             .iter()
-            .map(|p| p.description.as_deref())
+            .map(|p| Some(p.description.as_str()))
             .collect::<Vec<_>>(),
     );
+
     let promo_type_array = StringArray::from(
         promos
             .iter()
-            .map(|p| p.promo_type.as_deref())
+            .map(|p| Some(p.promo_type.as_str()))
             .collect::<Vec<_>>(),
     );
-    let value_array = Float64Array::from(promos.iter().map(|p| Some(p.value)).collect::<Vec<_>>());
-    let start_at_array =
-        TimestampMicrosecondArray::from_iter(promos.iter().map(|p| dt_to_micros(p.start_at)))
-            .with_timezone("UTC");
 
-    let end_at_array =
-        TimestampMicrosecondArray::from_iter(promos.iter().map(|p| dt_to_micros(p.end_at)))
-            .with_timezone("UTC");
-    let is_active_array = BooleanArray::from(
+    let value_array = Float64Array::from(
         promos
             .iter()
-            .map(|p| p.is_active.unwrap_or(false))
+            .map(|p| decimal_to_f64(&p.value))
             .collect::<Vec<_>>(),
     );
 
-    // Fields not in Promotion → fill with Nulls or default
-    let buy_qty_array = Int64Array::from(vec![None; n]);
-    let get_qty_array = Int64Array::from(vec![None; n]);
-    let landing_url_array = StringArray::from(vec![None::<&str>; n]);
-    let created_at_array =
-        TimestampMicrosecondArray::from_iter(promos.iter().map(|p| dt_to_micros(p.end_at)))
-            .with_timezone("UTC");
+    let buy_qty_array = Int32Array::from(promos.iter().map(|p| p.buy_qty).collect::<Vec<_>>());
+
+    let get_qty_array = Int32Array::from(promos.iter().map(|p| p.get_qty).collect::<Vec<_>>());
+
+    let start_at_array = TimestampMicrosecondArray::from(
+        promos
+            .iter()
+            .map(|p| dt_to_micros(&p.start_at))
+            .collect::<Vec<_>>(),
+    )
+    .with_timezone("UTC");
+
+    let end_at_array = TimestampMicrosecondArray::from(
+        promos
+            .iter()
+            .map(|p| dt_to_micros(&p.end_at))
+            .collect::<Vec<_>>(),
+    )
+    .with_timezone("UTC");
+
+    let landing_url_array = StringArray::from(
+        promos
+            .iter()
+            .map(|p| p.landing_url.as_deref())
+            .collect::<Vec<_>>(),
+    );
+
+    let is_active_array =
+        BooleanArray::from(promos.iter().map(|p| p.is_active).collect::<Vec<_>>());
+
+    let created_at_array = TimestampMicrosecondArray::from(
+        promos
+            .iter()
+            .map(|p| dt_to_micros(&p.created_at))
+            .collect::<Vec<_>>(),
+    )
+    .with_timezone("UTC");
 
     // Build RecordBatch
     let batch = RecordBatch::try_new(
@@ -104,31 +133,28 @@ pub fn build_schema() -> Arc<Schema> {
     Arc::new(Schema::new(vec![
         Field::new("promotion_id", DataType::Utf8, false),
         Field::new("product_id", DataType::Utf8, false),
-        Field::new("name", DataType::Utf8, true),
-        Field::new("description", DataType::Utf8, true),
+        Field::new("name", DataType::Utf8, false),
+        Field::new("description", DataType::Utf8, false),
         Field::new("promo_type", DataType::Utf8, false),
-        // ตรงกับ Option<f64>
         Field::new("value", DataType::Float64, true),
-        // ตรงกับ Option<i64>
-        Field::new("buy_qty", DataType::Int64, true),
-        Field::new("get_qty", DataType::Int64, true),
-        // Timestamp(Microsecond, Some("UTC")) เป็นมาตรฐานที่ดีสำหรับ Delta Lake
+        Field::new("buy_qty", DataType::Int32, true),
+        Field::new("get_qty", DataType::Int32, true),
         Field::new(
             "start_at",
             DataType::Timestamp(TimeUnit::Microsecond, Some("UTC".into())),
-            true,
+            false,
         ),
         Field::new(
             "end_at",
             DataType::Timestamp(TimeUnit::Microsecond, Some("UTC".into())),
-            true,
+            false,
         ),
         Field::new("landing_url", DataType::Utf8, true),
         Field::new("is_active", DataType::Boolean, false),
         Field::new(
             "created_at",
             DataType::Timestamp(TimeUnit::Microsecond, Some("UTC".into())),
-            true,
+            false,
         ),
     ]))
 }

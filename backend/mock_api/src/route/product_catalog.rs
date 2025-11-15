@@ -5,6 +5,7 @@ use axum::{
     routing::get,
 };
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 pub fn product_route() -> Router<AppState> {
     Router::new().route("/catalog", get(get_catalog))
@@ -14,7 +15,7 @@ pub fn product_route() -> Router<AppState> {
 struct PaginationParams {
     #[serde(default = "default_limit")]
     limit: usize,
-    cursor: Option<String>,
+    cursor: Option<Uuid>,
 }
 
 fn default_limit() -> usize {
@@ -25,7 +26,7 @@ fn default_limit() -> usize {
 struct PaginationResponse {
     products: Vec<ProductCatalog>,
     #[serde(rename = "nextCursor")]
-    next_cursor: Option<String>,
+    next_cursor: Option<Uuid>,
     limit: usize,
 }
 
@@ -38,19 +39,24 @@ async fn get_catalog(
     // Sort ascending for consistent ordering
     products.sort_by(|a, b| a.product_id.cmp(&b.product_id));
 
-    // Use Box<dyn Iterator> to handle cursor pagination
-    let mut iter: Box<dyn Iterator<Item = ProductCatalog>> = if let Some(cursor) = &params.cursor {
-        Box::new(products.into_iter().filter(move |p| &p.product_id > cursor))
+    // Find the starting position based on cursor
+    let start_index = if let Some(cursor) = &params.cursor {
+        products
+            .iter()
+            .position(|p| &p.product_id == cursor)
+            .map(|idx| idx + 1)
+            .unwrap_or(0)
     } else {
-        Box::new(products.into_iter())
+        0
     };
 
     // Take the batch
-    let batch: Vec<ProductCatalog> = iter.by_ref().take(params.limit).collect();
+    let end_index = (start_index + params.limit).min(products.len());
+    let batch: Vec<ProductCatalog> = products[start_index..end_index].to_vec();
 
     // Only set next_cursor if there are more items remaining
-    let next_cursor = if iter.next().is_some() {
-        batch.last().map(|p| p.product_id.clone())
+    let next_cursor = if end_index < products.len() {
+        batch.last().map(|p| p.product_id)
     } else {
         None
     };
