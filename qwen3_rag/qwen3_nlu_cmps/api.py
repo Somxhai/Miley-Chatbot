@@ -6,9 +6,9 @@ import httpx    # type: ignore
 from collections import deque
 from typing import Optional, Dict, Any, List
 
-from fastapi import FastAPI, Response, status, BackgroundTasks  # type: ignore
-from fastapi.middleware.cors import CORSMiddleware              # type: ignore
-from pydantic import BaseModel, Field                           # type: ignore
+from fastapi import FastAPI, Response, status, BackgroundTasks, Header  # type: ignore
+from fastapi.middleware.cors import CORSMiddleware                      # type: ignore
+from pydantic import BaseModel, Field                                   # type: ignore
 
 from qwen3_core.nlu import Qwen3NLU, NLUGenerateConfig, NLUResult
 
@@ -63,7 +63,8 @@ GEN_CONFIG = NLUGenerateConfig(
 )
 
 HF_TOKEN = os.environ.get("HF_TOKEN")
-CALLBACK_URL = os.environ.get("CALLBACK_URL", "https://dc01.phattharaphum.com/nlp-webhook")
+CALLBACK_URL = os.environ.get("CALLBACK_URL")
+API_KEY = os.environ.get("API_KEY")
 
 # ---------- In-memory metrics / logs ----------
 START_TIME_MS = now_ms()
@@ -85,6 +86,7 @@ try:
     print(f"Loading NLU model: {MODEL_NAME} ...")
     nlu_engine = Qwen3NLU(model_name=MODEL_NAME, gen_cfg=GEN_CONFIG, hf_token=HF_TOKEN)
     print("NLU model loaded ✅")
+    print("CALLBACK_URL =", CALLBACK_URL)
 except Exception as e:
     LAST_ERROR = f"FATAL load model: {e}"
     print(f"🚨 {LAST_ERROR}")
@@ -105,6 +107,7 @@ app.add_middleware(
 async def _post_callback(req_id: int, data: Dict[str, Any]):
     """
     POST the result to CALLBACK_URL and update per-request callback status.
+    Always attach X-API-Key if available (for orchestrator auth).
     """
     if not CALLBACK_URL:
         ent = REQ_IDX.get(req_id)
@@ -112,9 +115,13 @@ async def _post_callback(req_id: int, data: Dict[str, Any]):
             ent["callback"] = {"status": "skipped", "reason": "CALLBACK_URL not set"}
         return
 
+    headers = {"Content-Type": "application/json"}
+    if API_KEY:
+        headers["X-API-Key"] = API_KEY
+
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.post(CALLBACK_URL, json=data, headers={"Content-Type": "application/json"})
+        async with httpx.AsyncClient(timeout=60) as client:
+            resp = await client.post(CALLBACK_URL, json=data, headers=headers)
             ent = REQ_IDX.get(req_id)
             if ent is not None:
                 if resp.status_code < 400:
@@ -143,15 +150,47 @@ def _record_metrics(lat_ms: float, is_error: bool):
 
 # ---------- Endpoints ----------
 @app.post("/nlu/extract", response_model=List[NLUResponse])
-async def extract_nlu_data(request: NLURequest, response: Response, background_tasks: BackgroundTasks):
+async def extract_nlu_data(
+    request: NLURequest,
+    response: Response,
+    background_tasks: BackgroundTasks,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+):
     global REQUEST_SEQ, LAST_ERROR
+
+    # normalize timestamp to ms (accept legacy sec)
+    req_ts_ms = ensure_ms(request.timestamp)
+
+    # --- API Key check ---
+    if API_KEY is None:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return [{
+            "intent": "error",
+            "confidence": 1.0,
+            "entities": [],
+            "message_id": request.message_id,
+            "input_text": request.text,
+            "user_id": request.user_id,
+            "timestamp": req_ts_ms,
+            "details": "Service misconfigured: API key is not set."
+        }]
+
+    if x_api_key != API_KEY:
+        response.status_code = status.HTTP_401_UNAUTHORIZED
+        return [{
+            "intent": "error",
+            "confidence": 1.0,
+            "entities": [],
+            "message_id": request.message_id,
+            "input_text": request.text,
+            "user_id": request.user_id,
+            "timestamp": req_ts_ms,
+            "details": "Unauthorized: invalid API key."
+        }]
 
     REQUEST_SEQ += 1
     req_id = REQUEST_SEQ
     t0 = perf_ms()
-
-    # normalize timestamp to ms (accept legacy sec)
-    req_ts_ms = ensure_ms(request.timestamp)
 
     # start log entry
     entry = {

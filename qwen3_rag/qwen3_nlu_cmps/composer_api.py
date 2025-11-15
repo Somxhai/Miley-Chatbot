@@ -5,7 +5,7 @@ import uvicorn  # type: ignore
 from collections import deque
 from typing import Optional, Dict, Any
 
-from fastapi import FastAPI, Response, status   # type: ignore
+from fastapi import FastAPI, Response, status, Header   # type: ignore
 from fastapi.middleware.cors import CORSMiddleware  # type: ignore
 from pydantic import BaseModel  # type: ignore
 
@@ -23,7 +23,11 @@ def perf_ms() -> float:
 
 
 def ensure_ms(ts: int) -> int:
-    """รับ seconds หรือ ms ก็ได้; คืนค่าเป็น ms 13 หลักเสมอ"""
+    """
+    รับ seconds หรือ ms ก็ได้; คืนค่าเป็น ms 13 หลักเสมอ
+    - ถ้า ts < 1_000_000_000_000 จะถือว่าเป็น seconds แล้วแปลงเป็น ms
+    - ถ้า ts >= 1_000_000_000_000 จะถือว่าเป็น ms แล้วคืนค่าเดิม
+    """
     try:
         ts_int = int(ts)
     except Exception:
@@ -32,7 +36,11 @@ def ensure_ms(ts: int) -> int:
 
 
 def ensure_s(ts: int) -> int:
-    """รับ seconds หรือ ms; คืนค่าเป็น seconds 10 หลัก"""
+    """
+    รับ seconds หรือ ms; คืนค่าเป็น seconds 10 หลัก
+    - ถ้า ts >= 1_000_000_000_000 จะถือว่าเป็น ms แล้วหาร 1000
+    - ถ้า ts < 1_000_000_000_000 จะถือว่าเป็น seconds แล้วคืนค่าเดิม
+    """
     try:
         ts_int = int(ts)
     except Exception:
@@ -42,24 +50,27 @@ def ensure_s(ts: int) -> int:
 
 def normalize_timestamps_in_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     """
-    แปลง timestamp ให้ปลอดภัย:
-    - input.timestamp: seconds (ยอมรับ ms แล้วแปลง)
-    - context.messages[].timestamp: seconds (ยอมรับ ms แล้วแปลง)
-    - metadata.received_at: ms (ยอมรับ seconds แล้วแปลง)
+    แปลง timestamp ให้ปลอดภัย (normalize เป็น ms สำหรับ logging/tracing):
+    - input.timestamp: ms (ยอมรับ seconds หรือ ms แล้วแปลงให้เป็น ms)
+    - context.messages[].timestamp: ms (ยอมรับ seconds หรือ ms แล้วแปลงให้เป็น ms)
+    - metadata.received_at: ms (ยอมรับ seconds หรือ ms แล้วแปลงให้เป็น ms)
     """
     p = dict(payload)  # shallow copy
 
+    # input.timestamp => ms
     if isinstance(p.get("input"), dict):
         if "timestamp" in p["input"]:
-            p["input"]["timestamp"] = ensure_s(p["input"]["timestamp"])
+            p["input"]["timestamp"] = ensure_ms(p["input"]["timestamp"])
 
+    # context.messages[].timestamp => ms
     if isinstance(p.get("context"), dict):
         msgs = p["context"].get("messages", [])
         if isinstance(msgs, list):
             for m in msgs:
                 if isinstance(m, dict) and "timestamp" in m:
-                    m["timestamp"] = ensure_s(m["timestamp"])
+                    m["timestamp"] = ensure_ms(m["timestamp"])
 
+    # metadata.received_at => ms
     if isinstance(p.get("metadata"), dict) and "received_at" in p["metadata"]:
         p["metadata"]["received_at"] = ensure_ms(p["metadata"]["received_at"])
 
@@ -71,6 +82,9 @@ MODEL_NAME = os.environ.get("COMPOSER_MODEL_NAME", "Qwen/Qwen3-4B-Instruct-2507"
 HF_TOKEN = os.environ.get("HF_TOKEN")
 GEN_CONFIG = ComposerGenerateConfig(temperature=0.3, max_new_tokens=384, top_p=0.9, seed=42)
 
+# API key สำหรับ auth
+API_KEY = os.environ.get("API_KEY")
+
 # ---------- In-memory metrics / logs ----------
 START_TIME_MS = now_ms()
 REQUEST_SEQ = 0
@@ -79,7 +93,7 @@ TOTAL_COUNT = 0
 ERROR_COUNT = 0
 TOTAL_LAT_MS = 0.0
 MAX_LAT_MS = 0.0
-MIN_LAT_MS = None
+MIN_LAT_MS: Optional[float] = None
 
 RECENT_REQUESTS = deque(maxlen=200)
 
@@ -97,7 +111,10 @@ except Exception as e:
 
 
 # ---------- App ----------
-app = FastAPI(title="Qwen3 Answer Composer API", description="Timestamps: input/context=seconds, metadata.received_at=ms")
+app = FastAPI(
+    title="Qwen3 Answer Composer API",
+    description="Timestamps: input/context/metadata.received_at in ms; response.timestamp in seconds",
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -112,7 +129,7 @@ app.add_middleware(
 class ComposerResponse(BaseModel):
     user_id: str
     answer_text: str
-    timestamp: int  # ms
+    timestamp: int  # seconds (unix epoch)
 
 
 def _record_metrics(lat_ms: float, is_error: bool):
@@ -129,21 +146,45 @@ def _record_metrics(lat_ms: float, is_error: bool):
 
 # ---------- Endpoints ----------
 @app.post("/composer/generate", response_model=ComposerResponse)
-async def generate_answer(request: ComposerRequest, response: Response):
+async def generate_answer(
+    request: ComposerRequest,
+    response: Response,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+):
     global REQUEST_SEQ, LAST_ERROR
     REQUEST_SEQ += 1
     req_id = REQUEST_SEQ
     t0 = perf_ms()
 
-    # normalize สำเนา payload เพื่อ log/trace ให้เป็นไปตามสเปก
+    # ----- API Key Check -----
+    if API_KEY is None:
+        # ถ้าไม่ได้ตั้ง API_KEY ใน env ถือว่า config ผิด
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return ComposerResponse(
+            user_id=getattr(request, "user_id", ""),
+            answer_text="Service misconfigured: API key is not set.",
+            timestamp=ensure_s(now_ms()),
+        )
+
+    if x_api_key != API_KEY:
+        response.status_code = status.HTTP_401_UNAUTHORIZED
+        return ComposerResponse(
+            user_id=getattr(request, "user_id", ""),
+            answer_text="Unauthorized: invalid API key.",
+            timestamp=ensure_s(now_ms()),
+        )
+
+    # normalize สำเนา payload เพื่อ log/trace ให้เป็นไปตามสเปก (ms)
     try:
         input_payload = request.dict()
     except Exception:
         input_payload = {"_repr": str(request)}
     normalized_payload = normalize_timestamps_in_payload(input_payload)
 
-    # reply_ts ใช้ ms เสมอ
-    reply_ts = ensure_ms(input_payload.get("input", {}).get("timestamp") or now_ms())
+    # reply_ts ใช้ "seconds" ตามสเปก output ใหม่
+    # แหล่งที่ใช้: input.timestamp (ms หรือ seconds ก็ได้), ถ้าไม่มีให้ fallback เป็น now_ms()
+    raw_ts = input_payload.get("input", {}).get("timestamp") or now_ms()
+    reply_ts_s = ensure_s(raw_ts)
 
     log_entry: Dict[str, Any] = {
         "req_id": req_id,
@@ -160,7 +201,7 @@ async def generate_answer(request: ComposerRequest, response: Response):
         out = ComposerResponse(
             user_id=input_payload.get("user_id", ""),
             answer_text="Service is temporarily unavailable.",
-            timestamp=reply_ts,
+            timestamp=reply_ts_s,
         )
         lat = perf_ms() - t0
         log_entry["status"] = "error"
@@ -177,7 +218,7 @@ async def generate_answer(request: ComposerRequest, response: Response):
             out = ComposerResponse(
                 user_id=input_payload.get("user_id", ""),
                 answer_text="Internal error (empty generation).",
-                timestamp=reply_ts,
+                timestamp=reply_ts_s,
             )
             lat = perf_ms() - t0
             log_entry["status"] = "error"
@@ -190,7 +231,7 @@ async def generate_answer(request: ComposerRequest, response: Response):
         out = ComposerResponse(
             user_id=input_payload.get("user_id", ""),
             answer_text=answer_text.strip(),
-            timestamp=reply_ts,
+            timestamp=reply_ts_s,
         )
         lat = perf_ms() - t0
         log_entry["status"] = "ok"
@@ -204,7 +245,7 @@ async def generate_answer(request: ComposerRequest, response: Response):
         out = ComposerResponse(
             user_id=input_payload.get("user_id", ""),
             answer_text=f"Internal error: {str(e)}",
-            timestamp=reply_ts,
+            timestamp=reply_ts_s,
         )
         lat = perf_ms() - t0
         log_entry["status"] = "error"

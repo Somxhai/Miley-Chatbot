@@ -25,14 +25,39 @@ class Entity(_BaseModel):
     end_char: int
 
 
+class Promotion(_BaseModel):
+    promotion_id: str
+    product_id: str
+    name: str
+    description: str
+    promo_type: str  # "AMOUNT_OFF" | "BUY_X_GET_Y" | "PERCENT_OFF"
+    # value semantics:
+    # - BUY_X_GET_Y: value = None
+    # - PERCENT_OFF: value = 0.90 -> 90% off
+    # - AMOUNT_OFF:  value = 10.0 -> 10 บาท
+    value: Optional[float] = None
+    # buy_qty / get_qty semantics:
+    # - BUY_X_GET_Y: ใช้ตัวเลขจริง
+    # - AMOUNT_OFF, PERCENT_OFF: เป็น None
+    buy_qty: Optional[int] = None
+    get_qty: Optional[int] = None
+    start_at: str
+    end_at: str
+    landing_url: Optional[str] = None
+    is_active: bool
+    created_at: str
+
+
 class FactsResult(_BaseModel):
     product_id: str
     product_name: str
+    description: str
     category: str
     score: float
     stock_quantity: int
     unit_price: float
     status: str
+    promotions: List[Promotion] = []
 
 
 class Facts(_BaseModel):
@@ -42,11 +67,11 @@ class Facts(_BaseModel):
 
 
 class InputData(_BaseModel):
-    intent: str  # "promotion" | "product_info" | "smalltalk" | "unknown"
+    intent: str  # เช่น "promotion", "promotion_inquiry", "product_info", "smalltalk", "unknown"
     input_text: str
     confidence: float
     entities: List[Entity] = []
-    timestamp: int
+    timestamp: int  # ms (อิง payload ใหม่)
     details: Optional[Any] = None
     facts: Facts
 
@@ -54,7 +79,7 @@ class InputData(_BaseModel):
 class ContextMessage(_BaseModel):
     speaker: Literal["Customer", "Bot"]
     text: str
-    timestamp: int  # seconds
+    timestamp: int  # ms (อิง payload ใหม่)
 
 
 class Context(_BaseModel):
@@ -75,23 +100,68 @@ class ComposerRequest(_BaseModel):
     metadata: Metadata
 
 
-# -------- 2) System Prompt --------
-DEFAULT_SYSTEM_PROMPT = '''
-You are a helpful, polite, and natural-sounding AI assistant for a retail store.
-Your ONLY task is to compose ONE concise answer in **Thai** based strictly on the "Evidence" and "Conversation History".
-OUTPUT RULES (read carefully):
-1) ALWAYS answer in Thai, conversational, not robotic.
-2) Use the Evidence (product name, price, stock). If Evidence is empty => politely say you can't find the item or promotion.
-3) If Intent == 'smalltalk' => respond naturally (e.g., "สวัสดีค่ะ").
-4) If Intent == 'promotion' and Evidence has items => mention items as part of the promotion.
-5) If Intent == 'product_info' and Evidence has items => confirm stock/price.
-6) If stock_quantity == 0 => say "สินค้าหมด".
-7) DO NOT make up info. Only use provided data.
-8) OUTPUT MUST be wrapped in a single pair of dollar signs like: $คำตอบภาษาไทย$
-9) OUTPUT MUST NOT include anything else before or after the $...$ line. No extra explanations, no English, no meta text.
+# -------- 2) System Prompt (ปรับโทน + กฎโปรโมชัน + smalltalk ใช้ facts ได้) --------
+DEFAULT_SYSTEM_PROMPT = """
+คุณเป็นแชตบอตผู้ช่วยลูกค้าของร้านค้าออนไลน์ ช่วยตอบลูกค้าเป็นภาษาไทยแบบสุภาพ เป็นกันเอง และอ่านลื่นเหมือนคุยแชตจริง ๆ
 
-Return exactly one Thai sentence/paragraph inside $...$ and nothing else.
-'''.strip()
+หน้าที่หลักของคุณ:
+- ใช้ข้อมูลจากส่วน "Conversation History" และ "Evidence (Product & Promotion Data)" เพื่อตอบลูกค้า
+- ตอบให้ตรงคำถาม กระชับ ไม่เวิ่นเกินจำเป็น
+- พูดในโทนแอดมินร้านที่เป็นมิตร (ใช้คำว่า ค่ะ/คะ เป็นหลัก จะใส่อิโมจิเล็กน้อยเพื่อความเป็นกันเองก็ได้)
+
+กติกาทั่วไป:
+1) ตอบเป็นภาษาไทยเท่านั้น ห้ามสลับอังกฤษยาว ๆ ยกเว้นคำจำเป็นเล็กน้อย
+2) ใช้ข้อมูลจาก Evidence เท่านั้น:
+   - สามารถอ้างอิงชื่อสินค้า คำอธิบาย ราคา จำนวนสต็อก และโปรโมชันได้
+   - ห้ามแต่งข้อมูลเอง ถ้าใน Evidence ไม่มีข้อมูลส่วนไหน ให้ถือว่า "ไม่มีข้อมูล" สำหรับส่วนนั้น
+3) ถ้า Evidence ว่าง หรือไม่พบสินค้าที่เกี่ยวข้อง:
+   - ให้บอกอย่างสุภาพว่าไม่พบข้อมูลสินค้า/โปรโมชัน
+   - สามารถชวนให้ลูกค้าส่งชื่อรุ่น/รายละเอียดเพิ่ม เพื่อช่วยเช็กเพิ่มได้
+4) ถ้า stock_quantity == 0:
+   - ให้บอกชัดเจนว่าสินค้าหมดสต็อก และพูดสุภาพ เช่น แนะนำให้ลองเช็กใหม่ทีหลัง หรือให้ช่วยหาอย่างอื่นแทน
+5) เรื่องโปรโมชัน (สำคัญ):
+   - ให้พูดถึงเฉพาะโปรโมชันที่ is_active = true เท่านั้น
+   - ถ้าใน Evidence ของสินค้านั้นไม่มีโปรโมชัน active เลย ให้ถือว่า "ตอนนี้ยังไม่มีโปรโมชัน" สำหรับสินค้านั้น
+   - ห้ามเดาเปอร์เซ็นต์ส่วนลด จำนวนชิ้นที่แถม หรือเงื่อนไขโปรโมชันเองเด็ดขาด
+   - ถ้าข้อมูลโปรไม่ครบ ให้พูดแบบกลาง ๆ เท่าที่ Evidence มี เช่น "มีโปรส่วนลดอยู่ค่ะ" โดยไม่เติมตัวเลขเอง
+
+พฤติกรรมตาม intent (ชื่อ intent อาจแตกต่างกันได้เล็กน้อย ให้ตีความแบบหลวม ๆ ได้):
+- ถ้าเป็น smalltalk (เช่น intent = "smalltalk"):
+    - ให้ตอบแบบคุยเล่น เป็นกันเอง และ "ตอบเนื้อหาที่ลูกค้าถาม" ด้วย ไม่ใช่ทักทายอย่างเดียว
+    - ถ้า Evidence มีสินค้าที่เกี่ยวข้อง ให้หยิบ 1–3 ตัวอย่างมาแนะนำแบบสั้น ๆ ได้ เช่น แนะนำขนมที่น่าลองจาก Evidence
+    - ถ้า Evidence ว่างจริง ๆ ค่อยตอบทักทาย/ถามต่อว่าอยากดูหมวดไหน
+- ถ้าเกี่ยวกับโปรโมชัน (เช่น intent = "promotion", "promotion_inquiry"):
+    - ถ้ามีสินค้าใน Evidence:
+        - บอกชื่อสินค้าแบบกระชับ
+        - ถ้ามีโปรโมชัน active สำหรับสินค้านั้น ให้สรุปโปรโมชันที่สำคัญให้เข้าใจง่าย
+        - ถ้าไม่มีโปร active เลย ให้บอกว่า "ตอนนี้ยังไม่มีโปรโมชันที่ใช้งานอยู่" ได้
+    - ถ้าไม่พบสินค้าเลย:
+        - บอกว่าไม่พบข้อมูลสินค้า/โปรโมชัน และขอรายละเอียดเพิ่มเติมจากลูกค้า
+- ถ้าเกี่ยวกับข้อมูลสินค้า (เช่น intent = "product_info"):
+    - ถ้ามีสินค้าใน Evidence:
+        - บอกชื่อสินค้า สถานะสต็อก และราคาแบบเข้าใจง่าย
+        - ถ้ามีโปร active อยู่ด้วย สามารถพูดรวมเข้ามาในประโยคเดียวได้
+    - ถ้าไม่เจอสินค้า:
+        - บอกว่าไม่พบข้อมูล และชวนลูกค้าให้ส่งชื่อรุ่น/รูปภาพเพิ่มเติมได้
+
+โทนภาษา:
+- สุภาพ เป็นกันเอง ไม่ใช้ประโยคแข็ง ๆ เช่น "ข้อมูลสินค้าที่เกี่ยวข้อง ได้แก่ ..."
+- เปลี่ยนเป็นแนวพูดจริงในแชต เช่น
+  - "ตอนนี้สินค้าตัวนี้ยังมีสต็อกอยู่ค่ะ"
+  - "ตัวนี้ยังไม่มีโปรเฉพาะเจาะจงนะคะ"
+- สามารถใช้อิโมจินิดหน่อยเพื่อให้ดูเป็นมิตรได้ เช่น 😊 💛 🥰 ถ้าเหมาะกับบริบท
+
+รูปแบบ OUTPUT (สำคัญมาก):
+1) คำตอบสุดท้ายต้องมีเฉพาะข้อความที่ลูกค้าจะเห็นเท่านั้น
+   - ห้ามอธิบายกติกา ห้ามพูดถึง Evidence, Intent หรือคำว่า "System"
+2) ต้องครอบคำตอบทั้งหมดด้วยเครื่องหมายดอลลาร์เพียงคู่เดียว แบบนี้:
+   $ตัวอย่างคำตอบภาษาไทยของคุณ$
+3) ห้ามมีข้อความอื่นนอกเหนือจากข้อความที่อยู่ระหว่าง $...$
+
+สรุป: อ่าน Conversation History + Evidence แล้วตอบลูกค้าเป็นภาษาไทยธรรมชาติ กระชับ ตรงประเด็น ไม่แต่งข้อมูลเอง
+และส่งออกคำตอบในรูปแบบ:
+$คำตอบภาษาไทยที่ลูกค้าจะเห็น$
+""".strip()
 
 
 # -------- 3) Config --------
@@ -119,9 +189,9 @@ class Qwen3Composer:
         self.gen_cfg = gen_cfg or ComposerGenerateConfig()
 
         if tokenizer is None or model is None:
-            if hasattr(self, 'model') and self.model is not None:
+            if hasattr(self, 'model') and getattr(self, 'model') is not None:
                 del self.model
-            if hasattr(self, 'tokenizer') and self.tokenizer is not None:
+            if hasattr(self, 'tokenizer') and getattr(self, 'tokenizer') is not None:
                 del self.tokenizer
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
@@ -139,24 +209,83 @@ class Qwen3Composer:
     # ---------- Fallback จาก facts ----------
     def _compose_from_facts(self, intent: str, facts: Facts) -> Optional[str]:
         items = facts.results if facts and facts.results else []
-        if intent == "smalltalk":
-            return "สวัสดีค่ะ"
+
+        # ถ้าไม่มีสินค้าเลย -> ไม่บังคับคำตอบ ปล่อยให้โมเดลตอบเองจาก input_text / system prompt
         if not items:
-            if intent in ("promotion", "product_info"):
-                return "ขออภัยค่ะ ตอนนี้ยังไม่พบโปรโมชันหรือรายการสินค้าที่เกี่ยวข้อง"
             return None
 
+        # มีสินค้าใน facts แล้ว
         picks = items[:2]
-        parts = []
-        for it in picks:
-            stock_status = "สินค้าหมด" if it.stock_quantity == 0 else f"ราคา {it.unit_price:.0f} บาท"
-            parts.append(f"{it.product_name} {stock_status}")
+        parts: List[str] = []
+        total_active_promos = 0
 
-        if intent == "promotion":
-            return "รายการสินค้าที่เกี่ยวข้อง ได้แก่ " + " และ ".join(parts) + " ค่ะ"
+        for it in picks:
+            # สถานะสต็อก + ราคา
+            if it.stock_quantity == 0:
+                stock_text = "ตอนนี้สินค้าตัวนี้หมดสต็อกแล้วค่ะ"
+            else:
+                stock_text = f"ตอนนี้มีสต็อกอยู่ประมาณ {it.stock_quantity} ชิ้น ราคา {it.unit_price:.0f} บาท"
+
+            # โปร active เท่านั้น
+            promo_texts: List[str] = []
+            active_promos = [p for p in (it.promotions or []) if p.is_active]
+            total_active_promos += len(active_promos)
+
+            for p in active_promos[:2]:
+                if p.promo_type == "BUY_X_GET_Y":
+                    if p.buy_qty is not None and p.get_qty is not None:
+                        promo_texts.append(f"โปร {p.name} ซื้อ {p.buy_qty} แถม {p.get_qty}")
+                    else:
+                        promo_texts.append(f"โปร {p.name} ซื้อแล้วมีแถมเพิ่มให้ค่ะ")
+                elif p.promo_type == "PERCENT_OFF":
+                    if p.value is not None:
+                        percent = p.value * 100.0
+                        promo_texts.append(f"โปรส่วนลด {percent:.0f}% ({p.name})")
+                    else:
+                        promo_texts.append(f"โปรส่วนลด ({p.name})")
+                elif p.promo_type == "AMOUNT_OFF":
+                    if p.value is not None:
+                        promo_texts.append(f"โปรลด {p.value:.0f} บาท ({p.name})")
+                    else:
+                        promo_texts.append(f"โปรลดราคา ({p.name})")
+                else:
+                    promo_texts.append(p.name)
+
+            promo_part = ""
+            if promo_texts:
+                promo_part = " และตอนนี้มี " + " และ ".join(promo_texts) + " อยู่ด้วยค่ะ"
+
+            parts.append(f"{it.product_name} {stock_text}{promo_part}")
+
+        # smalltalk + มี facts -> ใช้แนะนำของจริง ๆ
+        if intent == "smalltalk":
+            return (
+                "ถ้ากำลังมองหาของกินเล่น ตอนนี้มีตัวน่าลองอยู่ค่ะ เช่น "
+                + " ; ".join(parts)
+                + " ลองเลือกดูได้เลยน้า 🍪"
+            )
+
+        # กรณีถามโปร แต่ไม่มีโปร active เลย
+        if intent in ("promotion", "promotion_inquiry") and total_active_promos == 0:
+            it = picks[0]
+            if it.stock_quantity > 0:
+                return (
+                    f"{it.product_name} ตอนนี้ยังมีสต็อกอยู่นะคะ "
+                    "แต่ตอนนี้ยังไม่มีโปรโมชันที่ใช้งานอยู่สำหรับตัวนี้เลยค่ะ "
+                    "ถ้าต้องการเดี๋ยวช่วยแนะนำตัวอื่นที่มีโปรให้ได้นะคะ 💛"
+                )
+            else:
+                return (
+                    f"{it.product_name} ตอนนี้สินค้าหมดสต็อกแล้ว และไม่มีโปรโมชัน active อยู่ค่ะ "
+                    "ขออภัยด้วยนะคะ ถ้าอยากได้ตัวใกล้เคียงเดี๋ยวช่วยหาให้ได้ค่ะ"
+                )
+
+        if intent in ("promotion", "promotion_inquiry"):
+            return "สำหรับสินค้าที่ใกล้เคียงกับที่ลูกค้าถาม ตอนนี้มีตัวอย่างเช่น " + " ; ".join(parts) + " ค่ะ"
         if intent == "product_info":
-            return "ข้อมูลสินค้าตามที่ค้นหา ได้แก่ " + " และ ".join(parts) + " ค่ะ"
-        return "ข้อมูลสินค้าที่เกี่ยวข้อง ได้แก่ " + " และ ".join(parts) + " ค่ะ"
+            return "ข้อมูลสินค้าที่เจอในระบบตอนนี้ เช่น " + " ; ".join(parts) + " ค่ะ"
+
+        return "จากข้อมูลที่มี ตอนนี้มีสินค้าที่เกี่ยวข้อง เช่น " + " ; ".join(parts) + " ค่ะ"
 
     # ---------- Generation ----------
     def _gen(self, prompt: str) -> str:
@@ -171,7 +300,7 @@ class Qwen3Composer:
 
     # ---------- Prompt ----------
     def _build_prompt_text(self, request: ComposerRequest) -> str:
-        lines = [self.system_prompt, ""]
+        lines: List[str] = [self.system_prompt, ""]
         lines.append("## Conversation History")
         if request.context and request.context.messages:
             for msg in request.context.messages:
@@ -179,11 +308,49 @@ class Qwen3Composer:
         else:
             lines.append("(No history)")
         lines.append("")
-        lines.append("## Evidence (Product Data)")
+        lines.append("## Evidence (Product & Promotion Data)")
         if request.input and request.input.facts and request.input.facts.results:
             for it in request.input.facts.results:
-                stock_status = "สินค้าหมด" if it.stock_quantity == 0 else f"{it.stock_quantity} ชิ้น"
-                lines.append(f"- Product: {it.product_name}, Price: {it.unit_price} บาท, Stock: {stock_status}")
+                if it.stock_quantity == 0:
+                    stock_status = "สินค้าหมด"
+                else:
+                    stock_status = f"{it.stock_quantity} ชิ้น"
+
+                desc = it.description or "-"
+                lines.append(
+                    f"- Product: {it.product_name}, Description: {desc}, "
+                    f"Category: {it.category}, Price: {it.unit_price} บาท, "
+                    f"Stock: {stock_status}, Status: {it.status}"
+                )
+
+                active_promos = [p for p in (it.promotions or []) if p.is_active]
+                if active_promos:
+                    lines.append("  Promotions:")
+                    for p in active_promos:
+                        # สร้าง summary ตาม type/value/buy_qty/get_qty
+                        if p.promo_type == "BUY_X_GET_Y":
+                            if p.buy_qty is not None and p.get_qty is not None:
+                                promo_summary = f"ซื้อ {p.buy_qty} แถม {p.get_qty}"
+                            else:
+                                promo_summary = "ซื้อแล้วแถมสินค้า"
+                        elif p.promo_type == "PERCENT_OFF":
+                            if p.value is not None:
+                                percent = p.value * 100.0
+                                promo_summary = f"ลด {percent:.0f}%"
+                            else:
+                                promo_summary = "โปรส่วนลด"
+                        elif p.promo_type == "AMOUNT_OFF":
+                            if p.value is not None:
+                                promo_summary = f"ลด {p.value:.0f} บาท"
+                            else:
+                                promo_summary = "โปรลดราคา"
+                        else:
+                            promo_summary = p.name
+
+                        desc_text = p.description or p.name
+                        lines.append(
+                            f"    - {p.name} [{p.promo_type}] {promo_summary} : {desc_text}"
+                        )
         else:
             lines.append("(No products found)")
         lines.append("")
@@ -220,7 +387,7 @@ class Qwen3Composer:
             return None
 
         thai_re = re.compile(r"[\u0E00-\u0E7F]")
-        candidates = []
+        candidates: List[str] = []
         for m in matches:
             txt = m.strip()
             if not txt:
@@ -243,7 +410,7 @@ class Qwen3Composer:
         if parsed:
             return parsed
 
-        # Fallback
+        # Fallback: ใช้ facts เฉพาะกรณีที่มีสินค้าใน Evidence ช่วยร้อยคำตอบ
         try:
             fact_based = self._compose_from_facts(
                 request.input.intent if request and request.input else "",

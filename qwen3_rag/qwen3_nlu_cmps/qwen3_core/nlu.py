@@ -30,30 +30,92 @@ DEFAULT_DEVELOPER_PROMPT = """
 
 # 1. Allowed Intents (Closed Set)
 # product_info: asking about products/brands/sizes (e.g., "มีนมถั่วเหลืองไหม", "โค้ก 1 ลิตร")
-# promotion: asking about promos/discounts/coupons (e.g., "มีโปรอะไรบ้าง", "โปรโค้ก 1 แถม 1")
+# promotion: asking about promos/discounts/coupons (e.g., "มีโปรอะไรบ้าง", "โปรโค้ก 1 แถม 1", "น้ำมันพืชลดราคา")
 # smalltalk: greetings/thanks only (e.g., "สวัสดี", "ขอบคุณครับ", "🙌")
 # unknown: ambiguous or out of scope (e.g., "เอาแบบเดิมนั่นแหละ")
 
 # 2. Allowed Entity Types
-# product_name | product_category | brand | size | pack_size
-
+# product_name | product_category | brand | size | price | promotion
+#
+# - product_name: ชื่อผลิตภัณฑ์เฉพาะเจาะจง เช่น "โค้ก", "เลย์", "แลคตาซอย กล่องเขียว", "น้ำมันพืช"
+# - product_category: หมวดสินค้า เช่น "กาแฟเย็น", "ขนมปัง", "เครื่องดื่มชูกำลัง"
+# - brand: แบรนด์/ยี่ห้อสินค้า เช่น "Coke", "แลคตาซอย"
+# - size: ขนาด/ปริมาตร/ปริมาณ เช่น "1 ลิตร", "250 มล.", "ขนาดใหญ่"
+# - price: ราคาที่ผู้ใช้ระบุ เช่น "20 บาท", "ไม่เกิน 50", "ประมาณ 30"
+#   * value ต้อง normalize เป็นหนึ่งในรูปแบบ: "=20", "<50", ">30"
+#     - "20 บาท"          -> "=20"
+#     - "ไม่เกิน 50"      -> "<50"
+#     - "ไม่เกินห้าสิบ"   -> "<50" (ถ้ารู้ว่าเป็น 50)
+#     - "ประมาณ 30"       -> ">30"
+#     - "ราวๆ 30", "สัก 30", "อย่างน้อย 40" -> ">40"
+# - promotion: ข้อความที่สื่อว่าเป็นโปรโมชัน เช่น "โปร", "โปรโมชั่น", "promotion",
+#              "ลดราคา", "ส่วนลด", "แถม", "1 แถม 1", "คูปอง"
+#
 # 3. Logic Rules
-# - If contains promo words ("โปร", "โปรโมชั่น", "ส่วนลด", "คูปอง", "ลดราคา", "แถม"): intent="promotion".
-# - Else if asks about a product: intent="product_info".
-# - Greetings/thanks only: intent="smalltalk".
-# - If a price or limit is mentioned ("50 บาท", "ไม่เกิน 100"): extract as size (normalized, e.g. "50 THB").
-# - Ambiguous/context-dependent text: intent="unknown".
-# - Emoji only: smalltalk (if greeting-like) or unknown.
-# - Extract ALL matching entities with spans.
-
+# - Promo keywords (เช่น "โปร", "โปรโมชั่น", "promotion", "ส่วนลด", "ลดราคา", "แถม", "คูปอง"):
+#     - ถ้ามีคำเหล่านี้ ให้ตั้ง intent = "promotion" เว้นแต่ข้อความจะเป็นแค่ทักทาย/ขอบคุณ
+#     - ดึงคำเหล่านี้เป็น entity type="promotion" เสมอ (ใช้ span ตามจริง)
+#
+# - กรณี promo + product ติดกันหรือวางคู่กัน:
+#     * ถ้าเป็นรูปแบบ [promo word][product] แบบไม่มีเว้นวรรค
+#       เช่น:
+#           "โปรโมชั่นเลย์ลดราคา"
+#           "โปรเลย์ 1 แถม 1"
+#       ให้ตัดส่วน promo word ออก แล้วใช้เฉพาะส่วนหลังเป็น product_name
+#       ตัวอย่าง:
+#           "โปรโมชั่นเลย์ลดราคา" ->
+#               intent = "promotion"
+#               entities:
+#                   - promotion: "โปรโมชั่น"
+#                   - promotion: "ลดราคา"
+#                   - product_name: "เลย์"
+#           "โปรเลย์ 1 แถม 1" ->
+#               intent = "promotion"
+#               entities:
+#                   - promotion: "โปร"
+#                   - promotion: "1 แถม 1"
+#                   - product_name: "เลย์"
+#
+#     * ถ้าเป็นรูปแบบ [promo word] [product] มีเว้นวรรค
+#       เช่น:
+#           "โปรโมชั่น เลย์ ลดราคา"
+#       ให้:
+#           - ดึง promo word เป็น promotion แยกเอง
+#           - ดึง product หลัง promo word เป็น product_name ("เลย์")
+#
+# - สำหรับ pattern ที่ "product ตามด้วย promo word" โดยติดกันไม่มีเว้นวรรค
+#   เช่น "น้ำมันพืชลดราคา":
+#       - intent = "promotion"
+#       - product_name = ส่วนก่อนคำ promo ("น้ำมันพืช")
+#       - promotion = ส่วน promo ("ลดราคา")
+#
+# - ถ้าไม่มี focus เรื่องโปร แต่ถามหาสินค้า/แบรนด์/ขนาดชัดเจน:
+#     - intent = "product_info".
+#
+# - Greetings/thanks only: intent = "smalltalk".
+# - Emoji only: smalltalk (ถ้าเป็นแนว greeting/ขอบคุณ) หรือ unknown.
+#
+# - Price rules:
+#     - ถ้ามีราคาหรือข้อจำกัดราคา ("50 บาท", "ไม่เกิน 100", "ประมาณ 30"):
+#         - Extract เป็น type="price".
+#         - Normalize value:
+#             * Exact price  -> "=X"  (e.g., "20 บาท" -> "=20")
+#             * Upper bound / not more than  -> "<X" (e.g., "ไม่เกิน 50" -> "<50")
+#             * Approximate / at least / around  -> ">X"
+#
+# - Ambiguous/context-dependent text: intent = "unknown".
+# - Extract ALL matching entities with spans (สามารถมีหลาย entity type เดียวกันได้).
+# - อย่ารวมคำ promo ("โปร", "โปรโมชั่น", "ลดราคา" ฯลฯ) เข้าไปใน product_name:
+#     - ให้แยกคนละ entity เสมอ ถ้าทำได้
+#
 # 4. Output JSON Schema (Strict)
 # {
 #   "intent": "product_info | promotion | smalltalk | unknown",
 #   "confidence": 0.0-1.0,
 #   "entities": [
 #     {
-#       "type": "product_name | product_category | brand | size | pack_size",
-#       "value": "string (normalized, e.g., '1 ลิตร', '50 THB')",
+#       "type": "product_name | product_category | brand | size | price | promotion",
+#       "value": "string (normalized, e.g., 'เลย์', '1 ลิตร', '=20', '<50', '>30')",
 #       "original_value": "string (exact span)",
 #       "confidence": 0.0-1.0,
 #       "start_char": int,
@@ -61,9 +123,9 @@ DEFAULT_DEVELOPER_PROMPT = """
 #     }
 #   ]
 # }
-# - entities must be [] if none found.
-# - start_char/end_char are Python indices [start:end].
-# - value normalized; original_value is the exact text span.
+# - entities ต้องเป็น [] ถ้าไม่มี
+# - start_char/end_char คือ Python indices [start:end].
+# - value คือค่าที่ normalize แล้ว; original_value คือ span ตามข้อความจริงของ user.
 
 Return exactly:
 extract_nlu({
@@ -72,6 +134,7 @@ extract_nlu({
   "entities": []
 })
 """
+
 
 # -------- Result schema --------
 class Entity(TypedDict, total=False):
@@ -118,9 +181,12 @@ class Qwen3NLU:
         self.gen_cfg = gen_cfg or NLUGenerateConfig()
 
         if tokenizer is None or model is None or eos_id is None:
-            if hasattr(self, 'model') and getattr(self, 'model') is not None: del self.model
-            if hasattr(self, 'tokenizer') and getattr(self, 'tokenizer') is not None: del self.tokenizer
-            if torch.cuda.is_available(): torch.cuda.empty_cache()
+            if hasattr(self, 'model') and getattr(self, 'model') is not None:
+                del self.model
+            if hasattr(self, 'tokenizer') and getattr(self, 'tokenizer') is not None:
+                del self.tokenizer
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
             self.tokenizer, self.model, self.eos_id = load_qwen(model_name, hf_token=hf_token)
         else:
             self.tokenizer, self.model, self.eos_id = tokenizer, model, eos_id
