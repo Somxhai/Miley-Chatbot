@@ -1,98 +1,111 @@
+﻿services:
+    etcd:
+        container_name: milvus-etcd
+        image: quay.io/coreos/etcd:v3.5.18
+        environment:
+            - ETCD_AUTO_COMPACTION_MODE=revision
+            - ETCD_AUTO_COMPACTION_RETENTION=1000
+            - ETCD_QUOTA_BACKEND_BYTES=4294967296
+            - ETCD_SNAPSHOT_COUNT=50000
+        command: >
+            etcd -advertise-client-urls=http://etcd:2379
+                 -listen-client-urls http://0.0.0.0:2379
+                 --data-dir /etcd
+        volumes:
+            - etcd_data:/etcd
+        healthcheck:
+            test: ["CMD", "etcdctl", "endpoint", "health"]
+            interval: 30s
+            timeout: 20s
+            retries: 3
 
-services:
-  etcd:
-    container_name: milvus-etcd
-    image: quay.io/coreos/etcd:v3.5.18
-    environment:
-      - ETCD_AUTO_COMPACTION_MODE=revision
-      - ETCD_AUTO_COMPACTION_RETENTION=1000
-      - ETCD_QUOTA_BACKEND_BYTES=4294967296
-      - ETCD_SNAPSHOT_COUNT=50000
-    volumes:
-      - ${DOCKER_VOLUME_DIRECTORY:-.}/volumes/etcd:/etcd
-    command: etcd -advertise-client-urls=http://etcd:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
-    healthcheck:
-      test: ["CMD", "etcdctl", "endpoint", "health"]
-      interval: 30s
-      timeout: 20s
-      retries: 3
+    minio:
+        container_name: milvus-minio
+        image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+        environment:
+            MINIO_ROOT_USER: minioadmin
+            MINIO_ROOT_PASSWORD: minioadmin
+        ports:
+            - "9000:9000"
+            - "9001:9001"
+        command: minio server /minio_data --console-address ":9001"
+        volumes:
+            - minio_data:/minio_data
+        healthcheck:
+            test:
+                ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+            interval: 30s
+            timeout: 20s
+            retries: 3
 
-  minio:
-    container_name: milvus-minio
-    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
-    environment:
-      MINIO_ACCESS_KEY: minioadmin
-      MINIO_SECRET_KEY: minioadmin
-    ports:
-      - "9001:9001"
-      - "9000:9000"
-    volumes:
-      - ${DOCKER_VOLUME_DIRECTORY:-.}/volumes/minio:/minio_data
-    command: minio server /minio_data --console-address ":9001"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
-      interval: 30s
-      timeout: 20s
-      retries: 3
+    standalone:
+        container_name: milvus-standalone
+        image: milvusdb/milvus:v2.6.0
+        command: ["milvus", "run", "standalone"]
+        security_opt:
+            - seccomp:unconfined
+        environment:
+            ETCD_ENDPOINTS: etcd:2379
+            MINIO_ADDRESS: minio:9000
+            MINIO_ACCESS_KEY: minioadmin
+            MINIO_SECRET_KEY: minioadmin
+            MQ_TYPE: woodpecker
+        ports:
+            - "19530:19530"
+            - "9091:9091"
+        volumes:
+            - milvus_data:/var/lib/milvus
+        healthcheck:
+            test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+            interval: 30s
+            start_period: 90s
+            timeout: 20s
+            retries: 3
+        depends_on:
+            - etcd
+            - minio
 
-  standalone:
-    container_name: milvus-standalone
-    image: milvusdb/milvus:v2.6.0
-    command: ["milvus", "run", "standalone"]
-    security_opt:
-    - seccomp:unconfined
-    environment:
-      ETCD_ENDPOINTS: etcd:2379
-      MINIO_ADDRESS: minio:9000
-      MQ_TYPE: woodpecker
-    volumes:
-      - ${DOCKER_VOLUME_DIRECTORY:-.}/volumes/milvus:/var/lib/milvus
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
-      interval: 30s
-      start_period: 90s
-      timeout: 20s
-      retries: 3
-    ports:
-      - "19530:19530"
-      - "9091:9091"
-    depends_on:
-      - "etcd"
-      - "minio"
+    embeddings:
+        container_name: hf-embeddings
+        image: ghcr.io/huggingface/text-embeddings-inference:cpu-latest
+        environment:
+            - MODEL_ID=intfloat/multilingual-e5-small
+            - MAX_CONCURRENT_REQUESTS=8
+            - OMP_NUM_THREADS=4
+            - UVICORN_NUM_WORKERS=1
+            - MAX_INPUT_LENGTH=512
+        ports:
+            - "8080:80"
+        volumes:
+            - hf_cache:/data
+        healthcheck:
+            test: ["CMD", "curl", "-sf", "http://localhost/health"]
+            interval: 30s
+            timeout: 10s
+            retries: 3
+        restart: unless-stopped
 
-  backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: hono-backend
-    environment:
-      - TZ=Asia/Bangkok
-      - MILVUS_HOST=milvus
-      - MILVUS_PORT=19530
-      - RASA_URL=http://rasa:5005
-    ports:
-      - "8000:8000"
-    depends_on:
-      - standalone
-      - rasa
-    restart: unless-stopped
-
-  postgres:
-    container_name: postgres-db
-    image: postgres:17
-    # environment:
-    #   POSTGRES_USER: ${POSTGRES_USER}
-    #   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    #   POSTGRES_DB: ${POSTGRES_DB}
-    env_file:
-      - ./.env.db
-    ports:
-      - "5005:5432"
-    volumes:
-      - ./rasa:/app
-    restart: unless-stopped
-
+    # postgres:
+    #     container_name: postgres-db
+    #     image: postgres:17
+    #     # environment:
+    #     #   POSTGRES_USER: ${POSTGRES_USER}
+    #     #   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    #     #   POSTGRES_DB: ${POSTGRES_DB}
+    #     env_file:
+    #         - ./.env.db
+    #     ports:
+    #         - "5005:5432"
+    #     volumes:
+    #         - ./rasa:/app
+    #     restart: unless-stopped
 
 networks:
-  default:
-    name: milvus
+    default:
+        name: milvus
+
+volumes:
+    etcd_data:
+    minio_data:
+    milvus_data:
+    hf_cache:
