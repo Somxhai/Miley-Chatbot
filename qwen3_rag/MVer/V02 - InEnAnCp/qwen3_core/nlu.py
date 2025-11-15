@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, asdict
 from typing import Any, Dict, List, Optional, TypedDict
 
-import torch
+import torch # type: ignore
 from .utils import load_qwen, generate_text, extract_json
 
 # -------- Prompts (tight/strict) --------

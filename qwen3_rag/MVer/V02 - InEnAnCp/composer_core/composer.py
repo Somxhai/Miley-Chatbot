@@ -2,9 +2,9 @@
 from __future__ import annotations
 from dataclasses import dataclass, asdict
 from typing import Any, Dict, List, Optional, Literal
-from pydantic import BaseModel
+from pydantic import BaseModel  # type: ignore
 import re
-import torch
+import torch    # type: ignore
 
 # สมมติว่า qwen3_core.utils อยู่ใน path ที่ import ได้
 from qwen3_core.utils import load_qwen, generate_text
