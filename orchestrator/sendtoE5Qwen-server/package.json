@@ -1,0 +1,22 @@
+{
+	"name": "sendtoe5qwen-server",
+	"version": "1.0.0",
+	"main": "sendE5Qwen.js",
+	"scripts": {
+		"test": "echo \"Error: no test specified\" && exit 1"
+	},
+	"keywords": [],
+	"author": "",
+	"license": "ISC",
+	"description": "",
+	"type": "module",
+	"dependencies": {
+		"@aws-sdk/client-dynamodb": "^3.932.0",
+		"@aws-sdk/lib-dynamodb": "^3.932.0",
+		"@aws-sdk/util-dynamodb": "^3.932.0",
+		"@line/bot-sdk": "^10.5.0",
+		"dotenv": "^17.2.3",
+		"express": "^5.1.0",
+		"node-fetch": "^3.3.2"
+	}
+}
