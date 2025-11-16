@@ -69,7 +69,6 @@ services:
       - TZ=Asia/Bangkok
       - MILVUS_HOST=milvus
       - MILVUS_PORT=19530
-      - RASA_URL=http://rasa:5005
     ports:
       - "8000:8000"
     depends_on:
