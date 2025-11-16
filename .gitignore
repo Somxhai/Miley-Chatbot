@@ -5,4 +5,4 @@ volumes/
 !**/.env.example
 backend/**/target
 **/.DS_Store
-
+__pycache__/
