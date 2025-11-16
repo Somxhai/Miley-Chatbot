@@ -49,7 +49,7 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f Dockerfile.mock-api -t $REGISTRY/mock-api:$IMAGE_TAG .
+          docker build -f Dockerfile.mock_api -t $REGISTRY/mock-api:$IMAGE_TAG .
           docker push $REGISTRY/mock-api:$IMAGE_TAG
           
           docker tag $REGISTRY/mock-api:$IMAGE_TAG $REGISTRY/mock-api:latest
