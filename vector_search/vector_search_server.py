@@ -9,6 +9,7 @@ from pymilvus import connections, Collection, utility
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from dotenv import load_dotenv
+import boto3
 
 # ===== LOGGING CONFIG =====
 # Load environment variables from .env file
@@ -26,6 +27,12 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger("miley_product_search")
+
+# ===== CLOUDWATCH METRICS CONFIG =====
+AWS_REGION = os.getenv("AWS_REGION") or "ap-southeast-2"
+
+_cloudwatch_client = boto3.client("cloudwatch", region_name=AWS_REGION)
+METRIC_NAMESPACE = "Miley/VectorSearch"
 
 # ===== CONFIG =====
 MILVUS_HOST = os.getenv("MILVUS_HOST")
@@ -203,6 +210,34 @@ except Exception:
         "[WARN] Failed to load promotions from RDS; promotion features disabled",
         exc_info=True,
     )
+
+def record_search_latency(latency_ms: float, intent: Optional[str], success: bool = True) -> None:
+    """
+    ส่ง metric SearchLatencyMs เข้า CloudWatch เพื่อเอาไปทำ Dashboard
+    - Dimension: Service / Intent / Status
+    """
+    try:
+        _cloudwatch_client.put_metric_data(
+            Namespace=METRIC_NAMESPACE,
+            MetricData=[
+                {
+                    "MetricName": "SearchLatencyMs",
+                    "Dimensions": [
+                        {"Name": "Service", "Value": "miley_product_search"},
+                        {"Name": "Intent", "Value": (intent or "unknown")},
+                        {"Name": "Status", "Value": "success" if success else "error"},
+                    ],
+                    "Unit": "Milliseconds",
+                    "Value": float(latency_ms),
+                }
+            ],
+        )
+    except Exception:
+        # ไม่ให้การส่ง metric ทำให้ request ล่ม
+        logger.warning(
+            "Failed to push SearchLatencyMs metric to CloudWatch",
+            exc_info=True,
+        )
 
 # ===== Utils =====
 def _sanitize_text(s: str) -> str:
@@ -840,10 +875,16 @@ def _search_dispatch(item: OrchestratorItem) -> SearchResponse:
 @app.post("/search", response_model=SearchResponse)
 def search_endpoint(payload: OrchestratorItem = Body(...)):
     start = time.perf_counter()
+    success = False
     try:
         resp = _search_dispatch(payload)
+        success = True
     except Exception as e:
         duration_ms = (time.perf_counter() - start) * 1000.0
+
+        # ส่ง metric ฝั่ง error ด้วย
+        record_search_latency(duration_ms, payload.intent, success=False)
+
         log_obj = {
             "event": "search_error",
             "intent": payload.intent,
@@ -856,7 +897,12 @@ def search_endpoint(payload: OrchestratorItem = Body(...)):
         logger.exception(json.dumps(log_obj, ensure_ascii=False))
         raise
 
+    # success case
     duration_ms = (time.perf_counter() - start) * 1000.0
+
+    # ส่ง metric ฝั่ง success
+    record_search_latency(duration_ms, payload.intent, success=True)
+
     try:
         product_ids = [str(hit.product_id) for hit in resp.results]
     except Exception:
