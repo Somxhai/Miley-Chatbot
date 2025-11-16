@@ -6,7 +6,6 @@ transformers
 accelerate
 orjson
 httpx
-flash-attn
 
 # Optional but recommended for performance/quantization
 bitsandbytes
