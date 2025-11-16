@@ -8,12 +8,10 @@ use validator::Validate;
 #[validate(schema(function = "validate_date_range"))]
 pub struct Promotion {
     #[serde(rename = "promotion_id")]
-    #[validate(custom(function = "validate_uuid"))]
-    pub promotion_id: Uuid,
+    pub promotion_id: String,
 
     #[serde(rename = "product_id")]
-    #[validate(custom(function = "validate_uuid"))]
-    pub product_id: Uuid,
+    pub product_id: String,
 
     #[serde(rename = "name")]
     #[validate(length(min = 1, message = "name must not be empty"))]

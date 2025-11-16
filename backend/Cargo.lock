@@ -4670,6 +4670,7 @@ dependencies = [
  "eyre",
  "futures",
  "reqwest",
+ "rust_decimal",
  "serde",
  "serde_json",
  "shared",
@@ -4677,6 +4678,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
  "validator 0.20.0",
 ]
 

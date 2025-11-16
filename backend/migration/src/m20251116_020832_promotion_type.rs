@@ -10,6 +10,11 @@ impl MigrationTrait for Migration {
             .alter_table(
                 Table::alter()
                     .table(ProductPromotion::Table)
+                    .modify_column(
+                        ColumnDef::new(ProductPromotion::PromotionId)
+                            .string()
+                            .not_null(),
+                    )
                     .modify_column(ColumnDef::new(ProductPromotion::Description).text().null())
                     .modify_column(
                         ColumnDef::new(ProductPromotion::Value)
@@ -29,6 +34,11 @@ impl MigrationTrait for Migration {
             .alter_table(
                 Table::alter()
                     .table(ProductPromotion::Table)
+                    .modify_column(
+                        ColumnDef::new(ProductPromotion::PromotionId)
+                            .uuid()
+                            .not_null(),
+                    )
                     .modify_column(
                         ColumnDef::new(ProductPromotion::Description)
                             .text()
@@ -63,6 +73,7 @@ impl MigrationTrait for Migration {
 #[derive(DeriveIden)]
 enum ProductPromotion {
     Table,
+    PromotionId,
     Description,
     Value,
     BuyQty,
