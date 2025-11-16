@@ -37,15 +37,25 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       
       - name: Check if catalog ingestion changed
         id: check-changes
         run: |
-          if git diff --name-only HEAD^ HEAD | grep -q "backend/jobs/product_catalog_ingestion/"; then
+          # If manual trigger, always deploy
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "should-deploy=true" >> $GITHUB_OUTPUT
+            echo "Manual trigger - will deploy"
+            exit 0
+          fi
+          
+          # Check if this specific job directory changed
+          if git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -E "^backend/jobs/product_catalog_ingestion/|^backend/shared/"; then
+            echo "should-deploy=true" >> $GITHUB_OUTPUT
+            echo "Changes detected in catalog ingestion"
           else
             echo "should-deploy=false" >> $GITHUB_OUTPUT
+            echo "No changes in catalog ingestion"
           fi
       
       - name: Configure AWS credentials
@@ -96,20 +106,23 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
       
-      - name: Update task definition
+      - name: Download task definition
         run: |
           aws ecs describe-task-definition \
             --task-definition ${{ secrets.CATALOG_INGESTION_TASK_DEFINITION }} \
             --query taskDefinition > task-definition.json
-          
-          # Update image in task definition
-          jq --arg IMAGE "${{ needs.build-catalog-ingestion.outputs.image }}" \
-            '.containerDefinitions[0].image = $IMAGE' \
-            task-definition.json > updated-task-def.json
-          
-          # Register new task definition
-          aws ecs register-task-definition --cli-input-json file://updated-task-def.json
-          
+      
+      - name: Update task definition with new image
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: product-catalog-ingestion
+          image: ${{ needs.build-catalog-ingestion.outputs.image }}
+      
+      - name: Register new task definition
+        run: |
+          aws ecs register-task-definition --cli-input-json file://${{ steps.task-def.outputs.task-definition }}
           echo "✅ Catalog Ingestion task definition updated"
 
   # ===== CATALOG TRANSFORMER =====
@@ -125,15 +138,23 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       
       - name: Check if catalog transformer changed
         id: check-changes
         run: |
-          if git diff --name-only HEAD^ HEAD | grep -q "backend/jobs/product_catalog_transformer/"; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "should-deploy=true" >> $GITHUB_OUTPUT
+            echo "Manual trigger - will deploy"
+            exit 0
+          fi
+          
+          if git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -E "^backend/jobs/product_catalog_transformer/|^backend/shared/"; then
+            echo "should-deploy=true" >> $GITHUB_OUTPUT
+            echo "Changes detected in catalog transformer"
           else
             echo "should-deploy=false" >> $GITHUB_OUTPUT
+            echo "No changes in catalog transformer"
           fi
       
       - name: Configure AWS credentials
@@ -184,18 +205,23 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
       
-      - name: Update task definition
+      - name: Download task definition
         run: |
           aws ecs describe-task-definition \
             --task-definition ${{ secrets.CATALOG_TRANSFORMER_TASK_DEFINITION }} \
             --query taskDefinition > task-definition.json
-          
-          jq --arg IMAGE "${{ needs.build-catalog-transformer.outputs.image }}" \
-            '.containerDefinitions[0].image = $IMAGE' \
-            task-definition.json > updated-task-def.json
-          
-          aws ecs register-task-definition --cli-input-json file://updated-task-def.json
-          
+      
+      - name: Update task definition with new image
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: product-catalog-transformer
+          image: ${{ needs.build-catalog-transformer.outputs.image }}
+      
+      - name: Register new task definition
+        run: |
+          aws ecs register-task-definition --cli-input-json file://${{ steps.task-def.outputs.task-definition }}
           echo "✅ Catalog Transformer task definition updated"
 
   # ===== PROMOTION INGESTION =====
@@ -211,15 +237,23 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       
       - name: Check if promotion ingestion changed
         id: check-changes
         run: |
-          if git diff --name-only HEAD^ HEAD | grep -q "backend/jobs/product_promotion_ingestion/"; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "should-deploy=true" >> $GITHUB_OUTPUT
+            echo "Manual trigger - will deploy"
+            exit 0
+          fi
+          
+          if git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -E "^backend/jobs/product_promotion_ingestion/|^backend/shared/"; then
+            echo "should-deploy=true" >> $GITHUB_OUTPUT
+            echo "Changes detected in promotion ingestion"
           else
             echo "should-deploy=false" >> $GITHUB_OUTPUT
+            echo "No changes in promotion ingestion"
           fi
       
       - name: Configure AWS credentials
@@ -270,18 +304,23 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
       
-      - name: Update task definition
+      - name: Download task definition
         run: |
           aws ecs describe-task-definition \
             --task-definition ${{ secrets.PROMOTION_INGESTION_TASK_DEFINITION }} \
             --query taskDefinition > task-definition.json
-          
-          jq --arg IMAGE "${{ needs.build-promotion-ingestion.outputs.image }}" \
-            '.containerDefinitions[0].image = $IMAGE' \
-            task-definition.json > updated-task-def.json
-          
-          aws ecs register-task-definition --cli-input-json file://updated-task-def.json
-          
+      
+      - name: Update task definition with new image
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: product-promotion-ingestion
+          image: ${{ needs.build-promotion-ingestion.outputs.image }}
+      
+      - name: Register new task definition
+        run: |
+          aws ecs register-task-definition --cli-input-json file://${{ steps.task-def.outputs.task-definition }}
           echo "✅ Promotion Ingestion task definition updated"
 
   # ===== PROMOTION TRANSFORMER =====
@@ -297,15 +336,23 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       
       - name: Check if promotion transformer changed
         id: check-changes
         run: |
-          if git diff --name-only HEAD^ HEAD | grep -q "backend/jobs/product_promotion_transformer/"; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "should-deploy=true" >> $GITHUB_OUTPUT
+            echo "Manual trigger - will deploy"
+            exit 0
+          fi
+          
+          if git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -E "^backend/jobs/product_promotion_transformer/|^backend/shared/"; then
+            echo "should-deploy=true" >> $GITHUB_OUTPUT
+            echo "Changes detected in promotion transformer"
           else
             echo "should-deploy=false" >> $GITHUB_OUTPUT
+            echo "No changes in promotion transformer"
           fi
       
       - name: Configure AWS credentials
@@ -356,16 +403,21 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
       
-      - name: Update task definition
+      - name: Download task definition
         run: |
           aws ecs describe-task-definition \
             --task-definition ${{ secrets.PROMOTION_TRANSFORMER_TASK_DEFINITION }} \
             --query taskDefinition > task-definition.json
-          
-          jq --arg IMAGE "${{ needs.build-promotion-transformer.outputs.image }}" \
-            '.containerDefinitions[0].image = $IMAGE' \
-            task-definition.json > updated-task-def.json
-          
-          aws ecs register-task-definition --cli-input-json file://updated-task-def.json
-          
+      
+      - name: Update task definition with new image
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: product-promotion-transformer
+          image: ${{ needs.build-promotion-transformer.outputs.image }}
+      
+      - name: Register new task definition
+        run: |
+          aws ecs register-task-definition --cli-input-json file://${{ steps.task-def.outputs.task-definition }}
           echo "✅ Promotion Transformer task definition updated"
