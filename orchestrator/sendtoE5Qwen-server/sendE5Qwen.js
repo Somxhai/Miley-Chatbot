@@ -246,7 +246,6 @@ app.post("/qwen", apiKeyGuard, async (req, res) => {
 
 		const raw = e5?.data;
 
-		// log shape ไว้เผื่อ debug เพิ่มเติม
 		console.info("[E5] raw data shape:", {
 			isArray: Array.isArray(raw),
 			hasResults: raw && Array.isArray(raw.results),
@@ -264,7 +263,6 @@ app.post("/qwen", apiKeyGuard, async (req, res) => {
 
 			e5Results = Array.isArray(e5Item?.results) ? e5Item.results : [];
 		} else if (raw && Array.isArray(raw.results)) {
-			// กรณีปัจจุบัน: object เดี่ยวที่มี field results
 			e5Results = raw.results;
 		} else {
 			e5Results = [];
@@ -309,6 +307,7 @@ app.post("/qwen", apiKeyGuard, async (req, res) => {
 					results: e5Results.map((r) => ({
 						product_id: r.product_id ?? null,
 						product_name: r.product_name ?? null,
+						description: r.description ?? null,
 						category: r.category ?? null,
 						score: Number(r.score ?? 0),
 						stock_quantity: r.stock_quantity ?? null,
