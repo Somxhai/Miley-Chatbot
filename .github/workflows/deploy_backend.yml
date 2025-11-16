@@ -1,18 +1,27 @@
-name: Build and Push Backend to ECR
+name: Deploy Backend Service
 
 on:
   push:
     branches:
       - main
-      - feat/github-action
+      - feat/github-action 
     paths:
-      - 'backend/**'
+      - 'backend/src/**'
+      - 'backend/shared/**'
+      - 'backend/migration/**'
+      - 'backend/Cargo.toml'
+      - 'backend/Cargo.lock'
+      - '.github/workflows/backend.yml'
   pull_request:
     branches:
       - main
-      - feat/github-action
+      - develop
     paths:
-      - 'backend/**'
+      - 'backend/src/**'
+      - 'backend/shared/**'
+      - 'backend/migration/**'
+      - 'backend/Cargo.toml'
+      - 'backend/Cargo.lock'
   workflow_dispatch:
 
 env:
@@ -20,37 +29,84 @@ env:
 
 jobs:
   build-and-push:
-    name: Build and Push to ECR
+    name: Build and Push Backend
     runs-on: ubuntu-latest
     environment: AWS
+    outputs:
+      image: ${{ steps.build-image.outputs.image }}
     
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
+      
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
-
+      
       - name: Login to Amazon ECR
-        id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Build and push
+      
+      - name: Build and push Backend image
         working-directory: ./backend
         env:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
-          REPOSITORY: ${{ secrets.BACKEND_ECR_REPO }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -t $REGISTRY/$REPOSITORY:$IMAGE_TAG .
-          docker push $REGISTRY/$REPOSITORY:$IMAGE_TAG
+          docker build -f src/Dockerfile -t $REGISTRY/backend:$IMAGE_TAG .
+          docker push $REGISTRY/backend:$IMAGE_TAG
           
-          docker tag $REGISTRY/$REPOSITORY:$IMAGE_TAG $REGISTRY/$REPOSITORY:latest
-          docker push $REGISTRY/$REPOSITORY:latest
+          docker tag $REGISTRY/backend:$IMAGE_TAG $REGISTRY/backend:latest
+          docker push $REGISTRY/backend:latest
           
-          echo "Image pushed: $REGISTRY/$REPOSITORY:$IMAGE_TAG"
-          echo "Image pushed: $REGISTRY/$REPOSITORY:latest"
+          echo "✅ Image pushed: $REGISTRY/backend:$IMAGE_TAG"
+          echo "image=$REGISTRY/backend:$IMAGE_TAG" >> $GITHUB_OUTPUT
+        id: build-image
+
+  deploy:
+    name: Deploy Backend to ECS
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    environment: ECS-Backend
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+      
+      - name: Download task definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition ${{ secrets.BACKEND_TASK_DEFINITION }} \
+            --query taskDefinition > task-definition.json
+      
+      - name: Update task definition
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: backend
+          image: ${{ needs.build-and-push.outputs.image }}
+      
+      - name: Deploy to ECS
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v1
+        with:
+          task-definition: ${{ steps.task-def.outputs.task-definition }}
+          service: ${{ secrets.BACKEND_SERVICE }}
+          cluster: ${{ secrets.ECS_CLUSTER }}
+          wait-for-service-stability: true
+      
+      - name: Deployment summary
+        run: |
+          echo "✅ Backend deployment completed!"
+          echo "🐳 Image: ${{ needs.build-and-push.outputs.image }}"
+          echo "🎯 Service: ${{ secrets.BACKEND_SERVICE }}"
+          echo "🏢 Cluster: ${{ secrets.ECS_CLUSTER }}"
