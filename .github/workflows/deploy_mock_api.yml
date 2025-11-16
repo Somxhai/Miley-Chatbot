@@ -10,7 +10,7 @@ on:
       - 'backend/shared/**'
       - 'backend/Cargo.toml'
       - 'backend/Cargo.lock'
-      - '.github/workflows/mock-api.yml'
+      - '.github/workflows/deploy_mock_api.yml'
   pull_request:
     branches:
       - main
@@ -51,7 +51,7 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f mock_api/Dockerfile -t $REGISTRY/mock-api:$IMAGE_TAG .
+          docker build -f Dockerfile.mock_api -t $REGISTRY/mock-api:$IMAGE_TAG .
           docker push $REGISTRY/mock-api:$IMAGE_TAG
           
           docker tag $REGISTRY/mock-api:$IMAGE_TAG $REGISTRY/mock-api:latest

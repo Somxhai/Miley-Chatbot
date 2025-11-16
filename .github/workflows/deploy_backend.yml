@@ -11,7 +11,7 @@ on:
       - 'backend/migration/**'
       - 'backend/Cargo.toml'
       - 'backend/Cargo.lock'
-      - '.github/workflows/backend.yml'
+      - '.github/workflows/deploy_backend.yml'
   pull_request:
     branches:
       - main
@@ -55,7 +55,7 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f src/Dockerfile -t $REGISTRY/backend:$IMAGE_TAG .
+          docker build -f Dockerfile -t $REGISTRY/backend:$IMAGE_TAG .
           docker push $REGISTRY/backend:$IMAGE_TAG
           
           docker tag $REGISTRY/backend:$IMAGE_TAG $REGISTRY/backend:latest

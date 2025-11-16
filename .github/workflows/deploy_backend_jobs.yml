@@ -10,7 +10,7 @@ on:
       - 'backend/shared/**'
       - 'backend/Cargo.toml'
       - 'backend/Cargo.lock'
-      - '.github/workflows/jobs.yml'
+      - '.github/workflows/deploy_backend_jobs.yml'
   pull_request:
     branches:
       - main
@@ -67,7 +67,7 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f jobs/product_catalog_ingestion/Dockerfile \
+          docker build -f Dockerfile.product_catalog_ingestion_job \
             -t $REGISTRY/job-catalog-ingestion:$IMAGE_TAG .
           docker push $REGISTRY/job-catalog-ingestion:$IMAGE_TAG
           
@@ -155,7 +155,7 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f jobs/product_catalog_transformer/Dockerfile \
+          docker build -f Dockerfile.product_catalog_transformer_job \
             -t $REGISTRY/job-catalog-transformer:$IMAGE_TAG .
           docker push $REGISTRY/job-catalog-transformer:$IMAGE_TAG
           
@@ -241,7 +241,7 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f jobs/product_promotion_ingestion/Dockerfile \
+          docker build -f Dockerfile.product_promotion_ingestion_job \
             -t $REGISTRY/job-promotion-ingestion:$IMAGE_TAG .
           docker push $REGISTRY/job-promotion-ingestion:$IMAGE_TAG
           
@@ -327,7 +327,7 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f jobs/product_promotion_transformer/Dockerfile \
+          docker build -f Dockerfile.product_promotion_transformer_job \
             -t $REGISTRY/job-promotion-transformer:$IMAGE_TAG .
           docker push $REGISTRY/job-promotion-transformer:$IMAGE_TAG
           
