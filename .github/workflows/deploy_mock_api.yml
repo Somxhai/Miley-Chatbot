@@ -1,0 +1,108 @@
+name: Deploy Mock API
+
+on:
+  push:
+    branches:
+      - main
+      - feat/github-action 
+    paths:
+      - 'backend/mock_api/**'
+      - 'backend/shared/**'
+      - 'backend/Cargo.toml'
+      - 'backend/Cargo.lock'
+      - '.github/workflows/mock-api.yml'
+  pull_request:
+    branches:
+      - main
+      - develop
+    paths:
+      - 'backend/mock_api/**'
+      - 'backend/shared/**'
+  workflow_dispatch:
+
+env:
+  AWS_REGION: ap-southeast-2
+
+jobs:
+  build-and-push:
+    name: Build and Push Mock API
+    runs-on: ubuntu-latest
+    environment: AWS
+    outputs:
+      image: ${{ steps.build-image.outputs.image }}
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+      
+      - name: Login to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+      
+      - name: Build and push Mock API image
+        working-directory: ./backend
+        env:
+          REGISTRY: ${{ secrets.ECR_REGISTRY }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -f mock_api/Dockerfile -t $REGISTRY/mock-api:$IMAGE_TAG .
+          docker push $REGISTRY/mock-api:$IMAGE_TAG
+          
+          docker tag $REGISTRY/mock-api:$IMAGE_TAG $REGISTRY/mock-api:latest
+          docker push $REGISTRY/mock-api:latest
+          
+          echo "✅ Image pushed: $REGISTRY/mock-api:$IMAGE_TAG"
+          echo "image=$REGISTRY/mock-api:$IMAGE_TAG" >> $GITHUB_OUTPUT
+        id: build-image
+
+  deploy:
+    name: Deploy Mock API to ECS
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    environment: ECS-MockAPI
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+      
+      - name: Download task definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition ${{ secrets.MOCK_API_TASK_DEFINITION }} \
+            --query taskDefinition > task-definition.json
+      
+      - name: Update task definition
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: mock-api
+          image: ${{ needs.build-and-push.outputs.image }}
+      
+      - name: Deploy to ECS
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v1
+        with:
+          task-definition: ${{ steps.task-def.outputs.task-definition }}
+          service: ${{ secrets.MOCK_API_SERVICE }}
+          cluster: ${{ secrets.ECS_CLUSTER }}
+          wait-for-service-stability: true
+      
+      - name: Deployment summary
+        run: |
+          echo "✅ Mock API deployment completed!"
+          echo "🐳 Image: ${{ needs.build-and-push.outputs.image }}"
+          echo "🎯 Service: ${{ secrets.MOCK_API_SERVICE }}"
+          echo "🏢 Cluster: ${{ secrets.ECS_CLUSTER }}"
