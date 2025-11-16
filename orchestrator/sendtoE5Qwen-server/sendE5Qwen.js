@@ -244,7 +244,31 @@ app.post("/qwen", apiKeyGuard, async (req, res) => {
 			{ Name: "Route", Value: "/qwen" },
 		]);
 
-		const e5List = Array.isArray(e5?.data) ? e5.data : [];
+		const raw = e5?.data;
+
+		// log shape ไว้เผื่อ debug เพิ่มเติม
+		console.info("[E5] raw data shape:", {
+			isArray: Array.isArray(raw),
+			hasResults: raw && Array.isArray(raw.results),
+		});
+
+		let e5Results = [];
+		if (Array.isArray(raw)) {
+			const e5Item =
+				raw.find(
+					(item) =>
+						item.user_id === user_id &&
+						item.message_id === message_id &&
+						item.intent === intent
+				) || raw[0];
+
+			e5Results = Array.isArray(e5Item?.results) ? e5Item.results : [];
+		} else if (raw && Array.isArray(raw.results)) {
+			// กรณีปัจจุบัน: object เดี่ยวที่มี field results
+			e5Results = raw.results;
+		} else {
+			e5Results = [];
+		}
 
 		console.info(
 			`[E5] 🔽 Response received from E5`,
@@ -252,24 +276,12 @@ app.post("/qwen", apiKeyGuard, async (req, res) => {
 				{
 					status: e5?.status,
 					ok: e5?.ok,
-					items: e5List.length,
-					first_has_results: Array.isArray(e5List[0]?.results),
+					total_results: e5Results.length,
 				},
 				null,
 				2
 			)
 		);
-
-		const e5Item = e5List.find(
-			(item) =>
-				item.user_id === user_id &&
-				item.message_id === message_id &&
-				item.intent === intent
-		) ||
-			// ถ้าไม่เจอ ให้ fallback เป็นตัวแรก (กันพัง)
-			e5List[0] || { results: [] };
-
-		const e5Results = Array.isArray(e5Item.results) ? e5Item.results : [];
 
 		// ----------------------------------
 		// 2) GET CONTEXT from DDB
