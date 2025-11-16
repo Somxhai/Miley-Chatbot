@@ -2,6 +2,7 @@ pub use sea_orm_migration::prelude::*;
 
 mod m20220101_000001_create_table;
 mod m20251112_140155_add_description;
+mod m20251116_020832_promotion_type;
 
 pub struct Migrator;
 
@@ -11,6 +12,7 @@ impl MigratorTrait for Migrator {
         vec![
             Box::new(m20220101_000001_create_table::Migration),
             Box::new(m20251112_140155_add_description::Migration),
+            Box::new(m20251116_020832_promotion_type::Migration),
         ]
     }
 }
