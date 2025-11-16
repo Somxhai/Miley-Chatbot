@@ -266,14 +266,14 @@ async fn insert_into_postgres(
     }
 
     // Define which columns need type casting based on PostgreSQL schema
-    let date_columns = vec!["date_received", "last_order_date", "expiration_date"];
-    let integer_columns = vec![
+    let date_columns = ["date_received", "last_order_date", "expiration_date"];
+    let integer_columns = [
         "stock_quantity",
         "reorder_level",
         "reorder_quantity",
         "sales_volume",
     ];
-    let double_columns = vec!["unit_price", "inventory_turnover_rate"];
+    let double_columns = ["unit_price", "inventory_turnover_rate"];
 
     // Build query manually with proper casting
     let mut query = String::from("INSERT INTO product_catalog (");

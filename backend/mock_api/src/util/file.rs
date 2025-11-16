@@ -59,7 +59,7 @@ where
     let file = File::open(&file_path).map_err(AppError::IO)?;
     let reader = BufReader::new(file);
 
-    let data: Vec<T> = serde_json::from_reader(reader).map_err(|e| AppError::JsonParse(e))?;
+    let data: Vec<T> = serde_json::from_reader(reader).map_err(AppError::JsonParse)?;
 
     Ok(data)
 }

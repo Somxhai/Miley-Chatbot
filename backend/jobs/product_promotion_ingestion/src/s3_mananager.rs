@@ -15,8 +15,6 @@ pub fn build_arrow_from_promos(
         BooleanArray, Float64Array, Int32Array, StringArray, TimestampMicrosecondArray,
     };
 
-    let n = promos.len();
-
     // Helper to convert NaiveDateTime to microseconds UTC
     let dt_to_micros = |dt: &NaiveDateTime| -> i64 { Utc.from_utc_datetime(dt).timestamp_micros() };
 

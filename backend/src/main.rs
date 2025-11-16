@@ -1,8 +1,7 @@
 use migration::{Migrator, MigratorTrait};
-use std::net::SocketAddr;
 
 use axum::Router;
-use tracing::{error, info};
+use tracing::info;
 
 use crate::{
     app::create_app_state,

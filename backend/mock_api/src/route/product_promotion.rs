@@ -37,7 +37,7 @@ async fn get_promotions_by_product_id(
         .into_iter()
         .filter(|p| {
             let contain_id = product_id_set.contains(&p.product_id);
-            let within_date = params.until_date.map_or(true, |until_date| {
+            let within_date = params.until_date.is_none_or(|until_date| {
                 // end_at is now NaiveDateTime, extract just the date part
                 p.end_at <= until_date
             });

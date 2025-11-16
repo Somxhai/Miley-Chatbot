@@ -8,11 +8,12 @@ use serde::{Deserialize, Serialize};
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub promotion_id: Uuid,
-    pub product_id: Uuid,
+    pub product_id: String,
     pub name: String,
     #[sea_orm(column_type = "Text", nullable)]
-    pub description: String,
+    pub description: Option<String>,
     pub promo_type: String,
+    #[sea_orm(column_type = "Decimal(Some((19, 4)))", nullable)]
     pub value: Option<Decimal>,
     pub buy_qty: Option<i32>,
     pub get_qty: Option<i32>,

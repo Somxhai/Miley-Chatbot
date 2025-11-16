@@ -205,7 +205,9 @@ fn array_value_to_string(array: &ArrayRef, index: usize) -> String {
             let nanos = ((micros % 1_000_000) * 1000) as u32;
 
             use chrono::{DateTime, NaiveDateTime, Utc};
-            let naive = NaiveDateTime::from_timestamp_opt(seconds, nanos).unwrap();
+            let datetime: DateTime<Utc> =
+                DateTime::from_timestamp(seconds, nanos).expect("Invalid timestamp");
+            let naive: NaiveDateTime = datetime.naive_utc();
             let datetime: DateTime<Utc> = DateTime::from_naive_utc_and_offset(naive, Utc);
             datetime.to_rfc3339()
         }
@@ -266,10 +268,10 @@ async fn insert_into_postgres(
     // --- สิ้นสุดส่วนที่ย้าย ---
 
     // Define which columns need type casting
-    let uuid_columns = vec!["promotion_id"];
-    let timestamp_columns = vec!["start_at", "end_at", "created_at"];
-    let decimal_columns = vec!["value"];
-    let boolean_columns = vec!["is_active"];
+    let uuid_columns = ["promotion_id"];
+    let timestamp_columns = ["start_at", "end_at", "created_at"];
+    let decimal_columns = ["value"];
+    let boolean_columns = ["is_active"];
 
     // Build query manually with proper casting
     let mut query = String::from("INSERT INTO product_promotion (");
