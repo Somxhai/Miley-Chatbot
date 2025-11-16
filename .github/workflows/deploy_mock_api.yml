@@ -65,6 +65,7 @@ jobs:
     name: Deploy Mock API to ECS
     runs-on: ubuntu-latest
     needs: build-and-push
+    if: success()
     environment: ECS-MockAPI
     
     steps:
@@ -78,13 +79,16 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
       
-      - name: Download task definition
+      - name: Download current task definition
         run: |
           aws ecs describe-task-definition \
             --task-definition ${{ secrets.MOCK_API_TASK_DEFINITION }} \
             --query taskDefinition > task-definition.json
+          
+          echo "Current task definition downloaded"
+          cat task-definition.json | jq -r '.family, .revision'
       
-      - name: Update task definition
+      - name: Fill in new image in task definition
         id: task-def
         uses: aws-actions/amazon-ecs-render-task-definition@v1
         with:
@@ -92,17 +96,56 @@ jobs:
           container-name: mock-api
           image: ${{ needs.build-and-push.outputs.image }}
       
-      - name: Deploy to ECS
-        uses: aws-actions/amazon-ecs-deploy-task-definition@v1
-        with:
-          task-definition: ${{ steps.task-def.outputs.task-definition }}
-          service: ${{ secrets.MOCK_API_SERVICE }}
-          cluster: ${{ secrets.ECS_CLUSTER }}
-          wait-for-service-stability: true
+      - name: Register new task definition
+        id: register
+        run: |
+          # Register the new task definition and capture the output
+          NEW_TASK_DEF=$(aws ecs register-task-definition \
+            --cli-input-json file://${{ steps.task-def.outputs.task-definition }})
+          
+          # Extract the revision number
+          REVISION=$(echo $NEW_TASK_DEF | jq -r '.taskDefinition.revision')
+          TASK_DEF_ARN=$(echo $NEW_TASK_DEF | jq -r '.taskDefinition.taskDefinitionArn')
+          
+          echo "✅ Registered new task definition"
+          echo "   Family: ${{ secrets.MOCK_API_TASK_DEFINITION }}"
+          echo "   Revision: $REVISION"
+          echo "   ARN: $TASK_DEF_ARN"
+          
+          echo "revision=$REVISION" >> $GITHUB_OUTPUT
+          echo "task-def-arn=$TASK_DEF_ARN" >> $GITHUB_OUTPUT
+      
+      - name: Update ECS service
+        run: |
+          echo "Updating service to use revision ${{ steps.register.outputs.revision }}"
+          
+          aws ecs update-service \
+            --cluster ${{ secrets.ECS_CLUSTER }} \
+            --service ${{ secrets.MOCK_API_SERVICE }} \
+            --task-definition ${{ steps.register.outputs.task-def-arn }} \
+            --force-new-deployment
+          
+          echo "✅ Service update initiated"
+      
+      - name: Wait for service stability
+        run: |
+          echo "Waiting for service to become stable..."
+          
+          aws ecs wait services-stable \
+            --cluster ${{ secrets.ECS_CLUSTER }} \
+            --services ${{ secrets.MOCK_API_SERVICE }}
+          
+          echo "✅ Service is now stable"
       
       - name: Deployment summary
         run: |
-          echo "✅ Mock API deployment completed!"
-          echo "🐳 Image: ${{ needs.build-and-push.outputs.image }}"
-          echo "🎯 Service: ${{ secrets.MOCK_API_SERVICE }}"
-          echo "🏢 Cluster: ${{ secrets.ECS_CLUSTER }}"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "✅ Mock API Deployment Completed!"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo ""
+          echo "🐳 Image:           ${{ needs.build-and-push.outputs.image }}"
+          echo "📋 Task Definition: ${{ secrets.MOCK_API_TASK_DEFINITION }}:${{ steps.register.outputs.revision }}"
+          echo "🎯 Service:         ${{ secrets.MOCK_API_SERVICE }}"
+          echo "🏢 Cluster:         ${{ secrets.ECS_CLUSTER }}"
+          echo ""
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
