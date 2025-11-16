@@ -1,0 +1,8 @@
+volumes/
+**/.DS_Store
+**/.env
+**/.env.*
+!**/.env.example
+backend/**/target
+**/.DS_Store
+__pycache__/
