@@ -5,7 +5,7 @@ use sea_orm::{Database, DatabaseConnection};
 use crate::{
     data::{product_catalog::ProductCatalog, product_promotion::Promotion},
     error::AppError,
-    util::file::{read_csv, read_json},
+    util::file::read_json,
 };
 
 #[derive(Clone)]
