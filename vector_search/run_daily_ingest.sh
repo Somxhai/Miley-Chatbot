@@ -5,22 +5,24 @@ PROJECT_DIR="/opt/vector_search"
 VENV_DIR="$PROJECT_DIR/vector_env"
 SCRIPT="$PROJECT_DIR/milvus_insert.py"
 
-export MILVUS_HOST="localhost"
-export MILVUS_PORT="19530"
-export MILVUS_DB="default"
+# Load environment from .env (prefer $PROJECT_DIR/.env, fallback to script dir .env)
+ENV_FILE="$PROJECT_DIR/.env"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-export CATALOG_COLL="product_catalog"
-export PROMOTION_COLL="product_promotion"
-export INDEX_NAME="hnsw_ip"
-export EMB_URL="http://localhost:8080"
-export MODEL_ID="intfloat/multilingual-e5-small"
-export EMBED_DIM="384"
-
-export PG_HOST="miley-primary-database.cpmeykwcu28o.ap-southeast-2.rds.amazonaws.com"
-export PG_PORT="5432"
-export PG_DB="main"
-export PG_USER="somchai"
-export PG_PASS="9dxspFePPHPeI=%t"
+if [ -f "$ENV_FILE" ]; then
+    set -o allexport
+    # shellcheck disable=SC1090
+    source "$ENV_FILE"
+    set +o allexport
+elif [ -f "$SCRIPT_DIR/.env" ]; then
+    set -o allexport
+    # shellcheck disable=SC1090
+    source "$SCRIPT_DIR/.env"
+    set +o allexport
+else
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] ERROR: .env file not found in $ENV_FILE or $SCRIPT_DIR/.env" >&2
+    exit 1
+fi
 
 # Activate venv
 source "$VENV_DIR/bin/activate"

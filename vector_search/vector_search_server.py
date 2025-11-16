@@ -251,7 +251,7 @@ def embed_texts(texts: List[str]) -> List[List[float]]:
     )
 
     try:
-        r = _post_json_utf8(f"{EMB_URL.rstrip('/')}/embed", {"inputs": texts, "truncate":"END"})
+        r = _post_json_utf8(f"{EMB_URL.rstrip('/')}/embed", {"inputs": texts, "truncate":True})
         if r.ok:
             vecs = _parse_tei_response(r.json())
             if not vecs or len(vecs[0]) != EMBED_DIM:
