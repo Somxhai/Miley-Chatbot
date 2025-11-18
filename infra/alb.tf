@@ -25,4 +25,5 @@ resource "aws_lb_listener" "http" {
     type             = "forward"
     target_group_arn = aws_lb_target_group.backend_tg.arn
   }
+  depends_on = [aws_lb_target_group.backend_tg]
 }
