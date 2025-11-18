@@ -83,4 +83,74 @@ resource "aws_ecs_service" "mock_api_service" {
     assign_public_ip = false
   }
 }
+## Jobs
+# Product Promotion Ingestion Task
+resource "aws_ecs_task_definition" "product_promotion_ingestion_task" {
+  family                   = "product-promotion-ingestion"
+  network_mode             = "awsvpc"
+  requires_compatibilities = ["FARGATE"]
+  cpu                      = "256"
+  memory                   = "512"
+  execution_role_arn       = aws_iam_role.ecs_task_execution_role.arn
 
+  container_definitions = jsonencode([
+    {
+      name      = "product-promotion-ingestion"
+      image     = "${aws_ecr_repository.product_promotion_ingestion_job_ecr.repository_url}:latest"
+      essential = true
+    }
+  ])
+}
+
+# Product Promotion Transformer Task
+resource "aws_ecs_task_definition" "product_promotion_transformer_task" {
+  family                   = "product-promotion-transformer"
+  network_mode             = "awsvpc"
+  requires_compatibilities = ["FARGATE"]
+  cpu                      = "256"
+  memory                   = "512"
+  execution_role_arn       = aws_iam_role.ecs_task_execution_role.arn
+
+  container_definitions = jsonencode([
+    {
+      name      = "product-promotion-transformer"
+      image     = "${aws_ecr_repository.product_promotion_transformer_job_ecr.repository_url}:latest"
+      essential = true
+    }
+  ])
+}
+
+
+resource "aws_ecs_task_definition" "product_catalog_ingestion_task" {
+  family                   = "product-catalog-ingestion"
+  network_mode             = "awsvpc"
+  requires_compatibilities = ["FARGATE"]
+  cpu                      = "256"
+  memory                   = "512"
+  execution_role_arn       = aws_iam_role.ecs_task_execution_role.arn
+
+  container_definitions = jsonencode([
+    {
+      name      = "product-catalog-ingestion"
+      image     = "${aws_ecr_repository.product_catalog_ingestion_job_ecr.repository_url}:latest"
+      essential = true
+    }
+  ])
+}
+
+resource "aws_ecs_task_definition" "product_catalog_transformer_task" {
+  family                   = "product-catalog-transformer"
+  network_mode             = "awsvpc"
+  requires_compatibilities = ["FARGATE"]
+  cpu                      = "256"
+  memory                   = "512"
+  execution_role_arn       = aws_iam_role.ecs_task_execution_role.arn
+
+  container_definitions = jsonencode([
+    {
+      name      = "product-catalog-transformer"
+      image     = "${aws_ecr_repository.product_catalog_transformer_job_ecr.repository_url}:latest"
+      essential = true
+    }
+  ])
+}
