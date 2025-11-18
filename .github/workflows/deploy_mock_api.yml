@@ -35,58 +35,54 @@ jobs:
         uses: actions/cache@v3
         with:
           path: /tmp/.buildx-cache
-          key: ${{ runner.os }}-docker-${{ github.sha }}
+          key: ${{ runner.os }}-docker-mock-api-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-docker-
 
       - name: Build and push Docker image
-        working-directory: ./mock-api
+        working-directory: ./mock_api
         env:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
           docker build \
-            --cache-from $REGISTRY/backend:latest \
-            -t $REGISTRY/backend:$IMAGE_TAG .
-          docker push $REGISTRY/backend:$IMAGE_TAG
-          docker tag $REGISTRY/backend:$IMAGE_TAG $REGISTRY/backend:latest
-          docker push $REGISTRY/backend:latest
-          echo "image=$REGISTRY/backend:$IMAGE_TAG" >> $GITHUB_OUTPUT
+            --cache-from $REGISTRY/miley-mock-api:latest \
+            -t $REGISTRY/miley-mock-api:$IMAGE_TAG .
+          docker push $REGISTRY/miley-mock-api:$IMAGE_TAG
+          docker tag $REGISTRY/miley-mock-api:$IMAGE_TAG $REGISTRY/miley-mock-api:latest
+          docker push $REGISTRY/miley-mock-api:latest
+          echo "image=$REGISTRY/miley-mock-api:$IMAGE_TAG" >> $GITHUB_OUTPUT
         id: build-image
 
   deploy:
     runs-on: ubuntu-latest
     needs: build-and-push
-    environment: ECS-Mock API
+    environment: ECS-MockAPI
     steps:
       - uses: actions/checkout@v5
-
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
-
-      - name: Deploy updated image to ECS
+      - name: Download current task definition
         run: |
-          # Download current task definition
           aws ecs describe-task-definition \
-            --task-definition ${{ secrets.BACKEND_TASK_DEFINITION }} \
+            --task-definition ${{ secrets.MOCK_API_TASK_DEFINITION }} \
             --query taskDefinition \
-            --output json > task-def.json
-
-          # Update container image
-          updated_task=$(aws ecs register-task-definition \
-            --cli-input-json "$(jq --arg IMAGE "${{ needs.build-and-push.outputs.image }}" \
-              '.containerDefinitions[0].image = $IMAGE' task-def.json)")
-
-          # Get new task definition ARN
-          task_def_arn=$(echo $updated_task | jq -r '.taskDefinition.taskDefinitionArn')
-
-          # Update ECS service to use new revision
-          aws ecs update-service \
-            --cluster ${{ secrets.ECS_CLUSTER }} \
-            --service ${{ secrets.BACKEND_SERVICE }} \
-            --task-definition $task_def_arn \
-            --force-new-deployment
+            --output json > task-definition.json
+      - name: Update task definition with new image
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: mock-api
+          image: ${{ needs.build-and-push.outputs.image }}
+      - name: Deploy updated task definition to ECS
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v1
+        with:
+          task-definition: ${{ steps.task-def.outputs.task-definition }}
+          service: ${{ secrets.MOCK_API_SERVICE }}
+          cluster: ${{ secrets.ECS_CLUSTER }}
+          wait-for-service-stability: true
