@@ -42,7 +42,7 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f Dockerfile.product_catalog_ingestion_job -t $REGISTRY/job-catalog-ingestion:$IMAGE_TAG .
+          docker build -f jobs/product_catalog_ingestion/Dockerfile -t $REGISTRY/job-catalog-ingestion:$IMAGE_TAG .
           docker push $REGISTRY/job-catalog-ingestion:$IMAGE_TAG
           docker tag $REGISTRY/job-catalog-ingestion:$IMAGE_TAG $REGISTRY/job-catalog-ingestion:latest
           docker push $REGISTRY/job-catalog-ingestion:latest
@@ -85,7 +85,7 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f Dockerfile.product_catalog_transformer_job -t $REGISTRY/job-catalog-transformer:$IMAGE_TAG .
+          docker build -f jobs/product_catalog_transformation/Dockerfile -t $REGISTRY/job-catalog-transformer:$IMAGE_TAG .
           docker push $REGISTRY/job-catalog-transformer:$IMAGE_TAG
           docker tag $REGISTRY/job-catalog-transformer:$IMAGE_TAG $REGISTRY/job-catalog-transformer:latest
           docker push $REGISTRY/job-catalog-transformer:latest
@@ -128,7 +128,7 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f Dockerfile.product_promotion_ingestion_job -t $REGISTRY/job-promotion-ingestion:$IMAGE_TAG .
+          docker build -f jobs/product_promotion_ingestion/Dockerfile -t $REGISTRY/job-promotion-ingestion:$IMAGE_TAG .
           docker push $REGISTRY/job-promotion-ingestion:$IMAGE_TAG
           docker tag $REGISTRY/job-promotion-ingestion:$IMAGE_TAG $REGISTRY/job-promotion-ingestion:latest
           docker push $REGISTRY/job-promotion-ingestion:latest
@@ -171,7 +171,7 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f Dockerfile.product_promotion_transformer_job -t $REGISTRY/job-promotion-transformer:$IMAGE_TAG .
+          docker build -f jobs/product_promotion_transformation/Dockerfile -t $REGISTRY/job-promotion-transformer:$IMAGE_TAG .
           docker push $REGISTRY/job-promotion-transformer:$IMAGE_TAG
           docker tag $REGISTRY/job-promotion-transformer:$IMAGE_TAG $REGISTRY/job-promotion-transformer:latest
           docker push $REGISTRY/job-promotion-transformer:latest
