@@ -47,19 +47,20 @@ jobs:
       - name: Login to ECR
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build & Push Image
-        working-directory: ./backend
-        env:
-          REGISTRY: ${{ secrets.ECR_REGISTRY }}
-          IMAGE: ${{ matrix.app.name }}
-          DOCKERFILE: ./jobs/${{ matrix.app.path }}/Dockerfile
-          TAG: ${{ github.sha }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-        run: |
-          docker build -f $DOCKERFILE -t $REGISTRY/$IMAGE:$TAG .
-          docker push $REGISTRY/$IMAGE:$TAG
-          docker tag $REGISTRY/$IMAGE:$TAG $REGISTRY/$IMAGE:latest
-          docker push $REGISTRY/$IMAGE:latest
+      - name: Build & Push with Cache
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/jobs/${{ matrix.app.path }}/Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.ECR_REGISTRY }}/${{ matrix.app.name }}:${{ github.sha }}
+            ${{ secrets.ECR_REGISTRY }}/${{ matrix.app.name }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   deploy:
     runs-on: ubuntu-latest
