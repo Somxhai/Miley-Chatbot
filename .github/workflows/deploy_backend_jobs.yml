@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - feat/github-action 
+      - feat/github-action
     paths:
       - 'backend/jobs/**'
       - 'backend/shared/**'
@@ -14,10 +14,9 @@ on:
   pull_request:
     branches:
       - main
-      - develop
     paths:
-      - 'backend/jobs/**'
-      - 'backend/shared/**'
+        - 'backend/jobs/**'
+        - 'backend/shared/**'
   workflow_dispatch:
 
 env:
@@ -26,308 +25,172 @@ env:
 jobs:
   # ===== CATALOG INGESTION =====
   build-catalog-ingestion:
-    name: Build Catalog Ingestion
     runs-on: ubuntu-latest
-    environment: AWS
-    outputs:
-      image: ${{ steps.build-image.outputs.image }}
-    
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
+      - uses: actions/checkout@v4
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
-      
-      - name: Login to Amazon ECR
+      - name: Login to ECR
         uses: aws-actions/amazon-ecr-login@v2
-      
-      - name: Build and push image
+      - name: Build & Push Image
         working-directory: ./backend
         env:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f Dockerfile.product_catalog_ingestion_job \
-            -t $REGISTRY/job-catalog-ingestion:$IMAGE_TAG .
+          docker build -f Dockerfile.product_catalog_ingestion_job -t $REGISTRY/job-catalog-ingestion:$IMAGE_TAG .
           docker push $REGISTRY/job-catalog-ingestion:$IMAGE_TAG
-          
-          docker tag $REGISTRY/job-catalog-ingestion:$IMAGE_TAG \
-            $REGISTRY/job-catalog-ingestion:latest
+          docker tag $REGISTRY/job-catalog-ingestion:$IMAGE_TAG $REGISTRY/job-catalog-ingestion:latest
           docker push $REGISTRY/job-catalog-ingestion:latest
-          
-          echo "✅ Pushed: $REGISTRY/job-catalog-ingestion:$IMAGE_TAG"
-          echo "image=$REGISTRY/job-catalog-ingestion:$IMAGE_TAG" >> $GITHUB_OUTPUT
-        id: build-image
 
   deploy-catalog-ingestion:
-    name: Update Catalog Ingestion Task
     runs-on: ubuntu-latest
     needs: build-catalog-ingestion
-    if: success()
-    environment: ECS-Jobs
-    
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
+      - uses: actions/checkout@v4
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
-      
-      - name: Download task definition
+      - name: Update ECS Service
         run: |
-          aws ecs describe-task-definition \
-            --task-definition ${{ secrets.CATALOG_INGESTION_TASK_DEFINITION }} \
-            --query taskDefinition > task-definition.json
-      
-      - name: Update task definition with new image
-        id: task-def
-        uses: aws-actions/amazon-ecs-render-task-definition@v1
-        with:
-          task-definition: task-definition.json
-          container-name: product-catalog-ingestion
-          image: ${{ needs.build-catalog-ingestion.outputs.image }}
-      
-      - name: Register new task definition
-        run: |
-          aws ecs register-task-definition --cli-input-json file://${{ steps.task-def.outputs.task-definition }}
-          echo "✅ Catalog Ingestion task definition updated"
+          aws ecs update-service \
+            --cluster my-cluster \
+            --service ${{ secrets.CATALOG_INGESTION_SERVICE }} \
+            --force-new-deployment \
+            --task-definition ${{ secrets.CATALOG_INGESTION_TASK_DEFINITION }}
 
   # ===== CATALOG TRANSFORMER =====
   build-catalog-transformer:
-    name: Build Catalog Transformer
     runs-on: ubuntu-latest
-    environment: AWS
-    outputs:
-      image: ${{ steps.build-image.outputs.image }}
-    
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
+      - uses: actions/checkout@v4
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
-      
-      - name: Login to Amazon ECR
+      - name: Login to ECR
         uses: aws-actions/amazon-ecr-login@v2
-      
-      - name: Build and push image
+      - name: Build & Push Image
         working-directory: ./backend
         env:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f Dockerfile.product_catalog_transformer_job \
-            -t $REGISTRY/job-catalog-transformer:$IMAGE_TAG .
+          docker build -f Dockerfile.product_catalog_transformer_job -t $REGISTRY/job-catalog-transformer:$IMAGE_TAG .
           docker push $REGISTRY/job-catalog-transformer:$IMAGE_TAG
-          
-          docker tag $REGISTRY/job-catalog-transformer:$IMAGE_TAG \
-            $REGISTRY/job-catalog-transformer:latest
+          docker tag $REGISTRY/job-catalog-transformer:$IMAGE_TAG $REGISTRY/job-catalog-transformer:latest
           docker push $REGISTRY/job-catalog-transformer:latest
-          
-          echo "✅ Pushed: $REGISTRY/job-catalog-transformer:$IMAGE_TAG"
-          echo "image=$REGISTRY/job-catalog-transformer:$IMAGE_TAG" >> $GITHUB_OUTPUT
-        id: build-image
 
   deploy-catalog-transformer:
-    name: Update Catalog Transformer Task
     runs-on: ubuntu-latest
     needs: build-catalog-transformer
-    if: success()
-    environment: ECS-Jobs
-    
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
+      - uses: actions/checkout@v4
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
-      
-      - name: Download task definition
+      - name: Update ECS Service
         run: |
-          aws ecs describe-task-definition \
-            --task-definition ${{ secrets.CATALOG_TRANSFORMER_TASK_DEFINITION }} \
-            --query taskDefinition > task-definition.json
-      
-      - name: Update task definition with new image
-        id: task-def
-        uses: aws-actions/amazon-ecs-render-task-definition@v1
-        with:
-          task-definition: task-definition.json
-          container-name: product-catalog-transformer
-          image: ${{ needs.build-catalog-transformer.outputs.image }}
-      
-      - name: Register new task definition
-        run: |
-          aws ecs register-task-definition --cli-input-json file://${{ steps.task-def.outputs.task-definition }}
-          echo "✅ Catalog Transformer task definition updated"
+          aws ecs update-service \
+            --cluster my-cluster \
+            --service ${{ secrets.CATALOG_TRANSFORMER_SERVICE }} \
+            --force-new-deployment \
+            --task-definition ${{ secrets.CATALOG_TRANSFORMER_TASK_DEFINITION }}
 
   # ===== PROMOTION INGESTION =====
   build-promotion-ingestion:
-    name: Build Promotion Ingestion
     runs-on: ubuntu-latest
-    environment: AWS
-    outputs:
-      image: ${{ steps.build-image.outputs.image }}
-    
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
+      - uses: actions/checkout@v4
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
-      
-      - name: Login to Amazon ECR
+      - name: Login to ECR
         uses: aws-actions/amazon-ecr-login@v2
-      
-      - name: Build and push image
+      - name: Build & Push Image
         working-directory: ./backend
         env:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f Dockerfile.product_promotion_ingestion_job \
-            -t $REGISTRY/job-promotion-ingestion:$IMAGE_TAG .
+          docker build -f Dockerfile.product_promotion_ingestion_job -t $REGISTRY/job-promotion-ingestion:$IMAGE_TAG .
           docker push $REGISTRY/job-promotion-ingestion:$IMAGE_TAG
-          
-          docker tag $REGISTRY/job-promotion-ingestion:$IMAGE_TAG \
-            $REGISTRY/job-promotion-ingestion:latest
+          docker tag $REGISTRY/job-promotion-ingestion:$IMAGE_TAG $REGISTRY/job-promotion-ingestion:latest
           docker push $REGISTRY/job-promotion-ingestion:latest
-          
-          echo "✅ Pushed: $REGISTRY/job-promotion-ingestion:$IMAGE_TAG"
-          echo "image=$REGISTRY/job-promotion-ingestion:$IMAGE_TAG" >> $GITHUB_OUTPUT
-        id: build-image
 
   deploy-promotion-ingestion:
-    name: Update Promotion Ingestion Task
     runs-on: ubuntu-latest
     needs: build-promotion-ingestion
-    if: success()
-    environment: ECS-Jobs
-    
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
+      - uses: actions/checkout@v4
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
-      
-      - name: Download task definition
+      - name: Update ECS Service
         run: |
-          aws ecs describe-task-definition \
-            --task-definition ${{ secrets.PROMOTION_INGESTION_TASK_DEFINITION }} \
-            --query taskDefinition > task-definition.json
-      
-      - name: Update task definition with new image
-        id: task-def
-        uses: aws-actions/amazon-ecs-render-task-definition@v1
-        with:
-          task-definition: task-definition.json
-          container-name: product-promotion-ingestion
-          image: ${{ needs.build-promotion-ingestion.outputs.image }}
-      
-      - name: Register new task definition
-        run: |
-          aws ecs register-task-definition --cli-input-json file://${{ steps.task-def.outputs.task-definition }}
-          echo "✅ Promotion Ingestion task definition updated"
+          aws ecs update-service \
+            --cluster my-cluster \
+            --service ${{ secrets.PROMOTION_INGESTION_SERVICE }} \
+            --force-new-deployment \
+            --task-definition ${{ secrets.PROMOTION_INGESTION_TASK_DEFINITION }}
 
   # ===== PROMOTION TRANSFORMER =====
   build-promotion-transformer:
-    name: Build Promotion Transformer
     runs-on: ubuntu-latest
-    environment: AWS
-    outputs:
-      image: ${{ steps.build-image.outputs.image }}
-    
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
+      - uses: actions/checkout@v4
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
-      
-      - name: Login to Amazon ECR
+      - name: Login to ECR
         uses: aws-actions/amazon-ecr-login@v2
-      
-      - name: Build and push image
+      - name: Build & Push Image
         working-directory: ./backend
         env:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f Dockerfile.product_promotion_transformer_job \
-            -t $REGISTRY/job-promotion-transformer:$IMAGE_TAG .
+          docker build -f Dockerfile.product_promotion_transformer_job -t $REGISTRY/job-promotion-transformer:$IMAGE_TAG .
           docker push $REGISTRY/job-promotion-transformer:$IMAGE_TAG
-          
-          docker tag $REGISTRY/job-promotion-transformer:$IMAGE_TAG \
-            $REGISTRY/job-promotion-transformer:latest
+          docker tag $REGISTRY/job-promotion-transformer:$IMAGE_TAG $REGISTRY/job-promotion-transformer:latest
           docker push $REGISTRY/job-promotion-transformer:latest
-          
-          echo "✅ Pushed: $REGISTRY/job-promotion-transformer:$IMAGE_TAG"
-          echo "image=$REGISTRY/job-promotion-transformer:$IMAGE_TAG" >> $GITHUB_OUTPUT
-        id: build-image
 
   deploy-promotion-transformer:
-    name: Update Promotion Transformer Task
     runs-on: ubuntu-latest
     needs: build-promotion-transformer
-    if: success()
-    environment: ECS-Jobs
-    
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
+      - uses: actions/checkout@v4
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
-      
-      - name: Download task definition
+      - name: Update ECS Service
         run: |
-          aws ecs describe-task-definition \
-            --task-definition ${{ secrets.PROMOTION_TRANSFORMER_TASK_DEFINITION }} \
-            --query taskDefinition > task-definition.json
-      
-      - name: Update task definition with new image
-        id: task-def
-        uses: aws-actions/amazon-ecs-render-task-definition@v1
-        with:
-          task-definition: task-definition.json
-          container-name: product-promotion-transformer
-          image: ${{ needs.build-promotion-transformer.outputs.image }}
-      
-      - name: Register new task definition
-        run: |
-          aws ecs register-task-definition --cli-input-json file://${{ steps.task-def.outputs.task-definition }}
-          echo "✅ Promotion Transformer task definition updated"
+          aws ecs update-service \
+            --cluster my-cluster \
+            --service ${{ secrets.PROMOTION_TRANSFORMER_SERVICE }} \
+            --force-new-deployment \
+            --task-definition ${{ secrets.PROMOTION_TRANSFORMER_TASK_DEFINITION }}
