@@ -1,7 +1,6 @@
 use chrono::{DateTime, NaiveDateTime, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Deserializer, Serialize};
-use uuid::Uuid;
 use validator::Validate;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Validate)]
@@ -55,14 +54,6 @@ pub struct Promotion {
     #[serde(rename = "created_at")]
     #[serde(deserialize_with = "parse_datetime_required")]
     pub created_at: NaiveDateTime,
-}
-
-// Custom validator for UUID (ensures it's not nil)
-fn validate_uuid(uuid: &Uuid) -> Result<(), validator::ValidationError> {
-    if uuid.is_nil() {
-        return Err(validator::ValidationError::new("uuid_nil"));
-    }
-    Ok(())
 }
 
 // Custom validator for positive decimal values
