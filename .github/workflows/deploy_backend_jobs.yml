@@ -85,7 +85,7 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f ./jobs/product_catalog_transformation/Dockerfile -t $REGISTRY/job-catalog-transformer:$IMAGE_TAG .
+          docker build -f ./jobs/product_catalog_transformer/Dockerfile -t $REGISTRY/job-catalog-transformer:$IMAGE_TAG .
           docker push $REGISTRY/job-catalog-transformer:$IMAGE_TAG
           docker tag $REGISTRY/job-catalog-transformer:$IMAGE_TAG $REGISTRY/job-catalog-transformer:latest
           docker push $REGISTRY/job-catalog-transformer:latest
@@ -171,7 +171,7 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f ./jobs/product_promotion_transformation/Dockerfile -t $REGISTRY/job-promotion-transformer:$IMAGE_TAG .
+          docker build -f ./jobs/product_promotion_transformer/Dockerfile -t $REGISTRY/job-promotion-transformer:$IMAGE_TAG .
           docker push $REGISTRY/job-promotion-transformer:$IMAGE_TAG
           docker tag $REGISTRY/job-promotion-transformer:$IMAGE_TAG $REGISTRY/job-promotion-transformer:latest
           docker push $REGISTRY/job-promotion-transformer:latest
