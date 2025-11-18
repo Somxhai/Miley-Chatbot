@@ -1,7 +1,7 @@
 
 resource "aws_lb_target_group" "backend_tg" {
   name        = "backend-tg"
-  port        = 80
+  port        = 3000
   protocol    = "HTTP"
   vpc_id      = aws_vpc.main_vpc.id
   target_type = "ip"
