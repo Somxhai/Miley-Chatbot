@@ -15,7 +15,9 @@ resource "aws_ecs_task_definition" "backend_task" {
     {
       name  = "backend"
       image = "${aws_ecr_repository.backend_ecr.repository_url}:latest"
-
+      secrets = [
+        { name = "DATABASE_URL", valueFrom = aws_ssm_parameter.database_url.arn }
+      ]
       portMappings = [{
         containerPort = 3000
         protocol      = "tcp"
@@ -37,6 +39,9 @@ resource "aws_ecs_task_definition" "mock_api_task" {
     {
       name  = "mock-api"
       image = "${aws_ecr_repository.mock_api_ecr.repository_url}:latest"
+      secrets = [
+        { name = "DATABASE_URL", valueFrom = aws_ssm_parameter.database_url.arn }
+      ]
 
       portMappings = [{
         containerPort = 3300
@@ -65,7 +70,6 @@ resource "aws_ecs_service" "backend_service" {
     container_name   = "backend"
     container_port   = 3000
   }
-
   depends_on = [aws_lb_listener.http]
 }
 
@@ -98,6 +102,17 @@ resource "aws_ecs_task_definition" "product_promotion_ingestion_task" {
       name      = "product-promotion-ingestion"
       image     = "${aws_ecr_repository.product_promotion_ingestion_job_ecr.repository_url}:latest"
       essential = true
+      environment = [
+        {
+          name  = "S3_URI"
+          value = "s3://${aws_s3_bucket.app_data_lake.bucket}/product_promotion"
+        },
+        {
+          name  = "MOCK_API_URL"
+          value = "http://${aws_lb.main.dns_name}"
+        }
+      ]
+
     }
   ])
 }
@@ -116,6 +131,17 @@ resource "aws_ecs_task_definition" "product_promotion_transformer_task" {
       name      = "product-promotion-transformer"
       image     = "${aws_ecr_repository.product_promotion_transformer_job_ecr.repository_url}:latest"
       essential = true
+      environment = [
+        {
+          name  = "S3_URI"
+          value = "s3://${aws_s3_bucket.app_data_lake.bucket}/product_promotion"
+        },
+        {
+          name  = "MOCK_API_URL"
+          value = "http://${aws_lb.main.dns_name}"
+        }
+      ]
+
     }
   ])
 }
@@ -134,6 +160,16 @@ resource "aws_ecs_task_definition" "product_catalog_ingestion_task" {
       name      = "product-catalog-ingestion"
       image     = "${aws_ecr_repository.product_catalog_ingestion_job_ecr.repository_url}:latest"
       essential = true
+      environment = [
+        {
+          name  = "S3_URI"
+          value = "s3://${aws_s3_bucket.app_data_lake.bucket}/product_catalog"
+        },
+        {
+          name  = "MOCK_API_URL"
+          value = "http://${aws_lb.main.dns_name}"
+        }
+      ]
     }
   ])
 }
@@ -151,6 +187,16 @@ resource "aws_ecs_task_definition" "product_catalog_transformer_task" {
       name      = "product-catalog-transformer"
       image     = "${aws_ecr_repository.product_catalog_transformer_job_ecr.repository_url}:latest"
       essential = true
+      environment = [
+        {
+          name  = "S3_URI"
+          value = "s3://${aws_s3_bucket.app_data_lake.bucket}/product_catalog"
+        },
+        {
+          name  = "MOCK_API_URL"
+          value = "http://${aws_lb.main.dns_name}"
+        }
+      ]
     }
   ])
 }

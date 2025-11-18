@@ -36,3 +36,11 @@ resource "aws_db_instance" "app_db" {
     Name = "Miley-database"
   }
 }
+
+resource "aws_ssm_parameter" "database_url" {
+  name = "/mock-api/DATABASE_URL"
+  type = "SecureString"
+
+
+  value = "postgres://${aws_db_instance.app_db.username}:${random_password.db_master_password.result}@${aws_db_instance.app_db.endpoint}/${aws_db_instance.app_db.db_name}"
+}
