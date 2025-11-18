@@ -14,7 +14,7 @@ resource "aws_db_instance" "app_db" {
   allocated_storage = 20
   engine            = "postgres"
   engine_version    = "17.6"
-  instance_class    = "db.m5d.large"
+  instance_class    = "db.t4g.micro"
   db_name           = "main"
 
   # Credentials (Use variables for production)
@@ -26,9 +26,9 @@ resource "aws_db_instance" "app_db" {
   publicly_accessible    = false
 
   # High Availability and Configuration
-  multi_az                = true
+  multi_az                = false
   skip_final_snapshot     = true
-  backup_retention_period = 7
+  backup_retention_period = 0
   storage_encrypted       = true
   identifier              = "miley-primary-database"
 
