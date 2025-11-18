@@ -42,10 +42,10 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f ./jobs/product_catalog_ingestion/Dockerfile -t $REGISTRY/job-catalog-ingestion:$IMAGE_TAG .
-          docker push $REGISTRY/job-catalog-ingestion:$IMAGE_TAG
-          docker tag $REGISTRY/job-catalog-ingestion:$IMAGE_TAG $REGISTRY/job-catalog-ingestion:latest
-          docker push $REGISTRY/job-catalog-ingestion:latest
+          docker build -f ./jobs/product_catalog_ingestion/Dockerfile -t $REGISTRY/product-catalog-ingestion:$IMAGE_TAG .
+          docker push $REGISTRY/product-catalog-ingestion:$IMAGE_TAG
+          docker tag $REGISTRY/product-catalog-ingestion:$IMAGE_TAG $REGISTRY/job-catalog-ingestion:latest
+          docker push $REGISTRY/product-catalog-ingestion:latest
 
   deploy-catalog-ingestion:
     runs-on: ubuntu-latest
@@ -85,10 +85,10 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f ./jobs/product_catalog_transformer/Dockerfile -t $REGISTRY/job-catalog-transformer:$IMAGE_TAG .
-          docker push $REGISTRY/job-catalog-transformer:$IMAGE_TAG
-          docker tag $REGISTRY/job-catalog-transformer:$IMAGE_TAG $REGISTRY/job-catalog-transformer:latest
-          docker push $REGISTRY/job-catalog-transformer:latest
+          docker build -f ./jobs/product_catalog_transformer/Dockerfile -t $REGISTRY/product-catalog-transformer:$IMAGE_TAG .
+          docker push $REGISTRY/product-catalog-transformer:$IMAGE_TAG
+          docker tag $REGISTRY/product-catalog-transformer:$IMAGE_TAG $REGISTRY/job-catalog-transformer:latest
+          docker push $REGISTRY/product-catalog-transformer:latest
 
   deploy-catalog-transformer:
     runs-on: ubuntu-latest
@@ -128,10 +128,10 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f ./jobs/product_promotion_ingestion/Dockerfile -t $REGISTRY/job-promotion-ingestion:$IMAGE_TAG .
-          docker push $REGISTRY/job-promotion-ingestion:$IMAGE_TAG
-          docker tag $REGISTRY/job-promotion-ingestion:$IMAGE_TAG $REGISTRY/job-promotion-ingestion:latest
-          docker push $REGISTRY/job-promotion-ingestion:latest
+          docker build -f ./jobs/product_promotion_ingestion/Dockerfile -t $REGISTRY/product-promotion-ingestion:$IMAGE_TAG .
+          docker push $REGISTRY/product-promotion-ingestion:$IMAGE_TAG
+          docker tag $REGISTRY/product-promotion-ingestion:$IMAGE_TAG $REGISTRY/job-promotion-ingestion:latest
+          docker push $REGISTRY/product-promotion-ingestion:latest
 
   deploy-promotion-ingestion:
     runs-on: ubuntu-latest
@@ -171,10 +171,10 @@ jobs:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -f ./jobs/product_promotion_transformer/Dockerfile -t $REGISTRY/job-promotion-transformer:$IMAGE_TAG .
-          docker push $REGISTRY/job-promotion-transformer:$IMAGE_TAG
-          docker tag $REGISTRY/job-promotion-transformer:$IMAGE_TAG $REGISTRY/job-promotion-transformer:latest
-          docker push $REGISTRY/job-promotion-transformer:latest
+          docker build -f ./jobs/product_promotion_transformer/Dockerfile -t $REGISTRY/product-promotion-transformer:$IMAGE_TAG .
+          docker push $REGISTRY/product-promotion-transformer:$IMAGE_TAG
+          docker tag $REGISTRY/product-promotion-transformer:$IMAGE_TAG $REGISTRY/job-promotion-transformer:latest
+          docker push $REGISTRY/product-promotion-transformer:latest
 
   deploy-promotion-transformer:
     runs-on: ubuntu-latest
