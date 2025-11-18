@@ -1,30 +1,30 @@
+
+# Stage 1: chef (build tool)
 FROM lukemathwalker/cargo-chef:latest-rust-1-bookworm AS chef
 WORKDIR /app
 
+# Stage 2: planner (prepare recipe for caching)
 FROM chef AS planner
-# Copy the entire workspace structure
+# Copy shared first (for path dependency)
 COPY ./shared ./shared
 COPY ./jobs/product_catalog_ingestion ./jobs/product_catalog_ingestion
 WORKDIR /app/jobs/product_catalog_ingestion
 RUN cargo chef prepare --recipe-path recipe.json
 
-FROM chef AS builder 
+# Stage 3: builder (cache dependencies and build)
+FROM chef AS builder
 WORKDIR /app
-# Copy shared dependency first
 COPY ./shared ./shared
-# Create directory and copy recipe
 COPY --from=planner /app/jobs/product_catalog_ingestion/recipe.json ./jobs/product_catalog_ingestion/
-# Build dependencies - this is the caching Docker layer!
 WORKDIR /app/jobs/product_catalog_ingestion
 RUN cargo chef cook --release --recipe-path recipe.json
 
-# Build application
-WORKDIR /app
+# Copy source code and build binary
 COPY ./jobs/product_catalog_ingestion ./jobs/product_catalog_ingestion
 WORKDIR /app/jobs/product_catalog_ingestion
-RUN cargo build --release --bin product_catalog_ingestion 
+RUN cargo build --release --bin product_catalog_ingestion
 
-# We do not need the Rust toolchain to run the binary!
+# Stage 4: runtime
 FROM debian:bookworm-slim AS runtime
 WORKDIR /app
 RUN apt-get update \

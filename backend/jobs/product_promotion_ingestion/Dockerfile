@@ -1,20 +1,26 @@
-FROM lukemathwalker/cargo-chef:latest-rust-1 AS chef
+# Dockerfile.product_promotion_ingestion_job
+FROM lukemathwalker/cargo-chef:latest-rust-1-bookworm AS chef
 WORKDIR /app
 
 FROM chef AS planner
-COPY . .
+COPY ./shared ./shared
+COPY ./jobs/product_promotion_ingestion ./jobs/product_promotion_ingestion
+WORKDIR /app/jobs/product_promotion_ingestion
 RUN cargo chef prepare --recipe-path recipe.json
 
-FROM chef AS builder 
-COPY --from=planner /app/recipe.json recipe.json
-# Build dependencies - this is the caching Docker layer!
+FROM chef AS builder
+WORKDIR /app
+COPY ./shared ./shared
+COPY --from=planner /app/jobs/product_promotion_ingestion/recipe.json ./jobs/product_promotion_ingestion/
+WORKDIR /app/jobs/product_promotion_ingestion
 RUN cargo chef cook --release --recipe-path recipe.json
-# Build application
-COPY . .
-RUN cargo build --release --bin app
+COPY ./jobs/product_promotion_ingestion ./jobs/product_promotion_ingestion
+RUN cargo build --release --bin product_promotion_ingestion
 
-# We do not need the Rust toolchain to run the binary!
 FROM debian:bookworm-slim AS runtime
 WORKDIR /app
-COPY --from=builder /app/target/release/app /usr/local/bin
-ENTRYPOINT ["/usr/local/bin/app"]
+RUN apt-get update \
+	&& apt-get install -y libssl3 ca-certificates --no-install-recommends \
+	&& rm -rf /var/lib/apt/lists/*
+COPY --from=builder /app/jobs/product_promotion_ingestion/target/release/product_promotion_ingestion /usr/local/bin/
+ENTRYPOINT ["/usr/local/bin/product_promotion_ingestion"]
