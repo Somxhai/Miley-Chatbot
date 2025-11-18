@@ -24,5 +24,5 @@ url = "2.5.7"
 eyre = "0.6.12"
 
 [workspace]
-members = ["shared", "mock_api", "jobs/product_promotion_ingestion", "migration", "jobs/product_promotion_transformer", "jobs/product_catalog_ingestion", "jobs/product_catalog_transformer"]
-exclude = ["mock_api", "jobs/product_promotion_ingestion", "jobs/product_promotion_transformer", "jobs/product_catalog_ingestion", "jobs/product_catalog_transformer"]
+members = ["shared", "jobs/product_promotion_ingestion", "migration", "jobs/product_promotion_transformer", "jobs/product_catalog_ingestion", "jobs/product_catalog_transformer"]
+exclude = ["jobs/product_promotion_ingestion", "jobs/product_promotion_transformer", "jobs/product_catalog_ingestion", "jobs/product_catalog_transformer"]
