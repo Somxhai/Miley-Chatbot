@@ -2,9 +2,7 @@ name: Deploy Jobs
 
 on:
   push:
-    branches:
-      - main
-      - feat/github-action
+    branches: [main, feat/github-action]
     paths:
       - 'backend/jobs/**'
       - 'backend/shared/**'
@@ -12,185 +10,86 @@ on:
       - 'backend/Cargo.lock'
       - '.github/workflows/deploy_backend_jobs.yml'
   pull_request:
-    branches:
-      - main
+    branches: [main]
     paths:
-        - 'backend/jobs/**'
-        - 'backend/shared/**'
+      - 'backend/jobs/**'
+      - 'backend/shared/**'
   workflow_dispatch:
 
 env:
   AWS_REGION: ap-southeast-2
 
 jobs:
-  # ===== CATALOG INGESTION =====
-  build-catalog-ingestion:
+  build:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app:
+          - name: product-catalog-ingestion
+            path: product_catalog_ingestion
+          - name: product-catalog-transformer
+            path: product_catalog_transformer
+          - name: product-promotion-ingestion
+            path: product_promotion_ingestion
+          - name: product-promotion-transformer
+            path: product_promotion_transformer
+
     steps:
       - uses: actions/checkout@v4
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
+
       - name: Login to ECR
         uses: aws-actions/amazon-ecr-login@v2
+
       - name: Build & Push Image
         working-directory: ./backend
         env:
           REGISTRY: ${{ secrets.ECR_REGISTRY }}
-          IMAGE_TAG: ${{ github.sha }}
-        run: |
-          docker build -f ./jobs/product_catalog_ingestion/Dockerfile -t $REGISTRY/product-catalog-ingestion:$IMAGE_TAG .
-          docker push $REGISTRY/product-catalog-ingestion:$IMAGE_TAG
-          docker tag $REGISTRY/product-catalog-ingestion:$IMAGE_TAG $REGISTRY/product-catalog-ingestion:latest
-          docker push $REGISTRY/product-catalog-ingestion:latest
+          IMAGE: ${{ matrix.app.name }}
+          DOCKERFILE: ./jobs/${{ matrix.app.path }}/Dockerfile
+          TAG: ${{ github.sha }}
 
-  deploy-catalog-ingestion:
+        run: |
+          docker build -f $DOCKERFILE -t $REGISTRY/$IMAGE:$TAG .
+          docker push $REGISTRY/$IMAGE:$TAG
+          docker tag $REGISTRY/$IMAGE:$TAG $REGISTRY/$IMAGE:latest
+          docker push $REGISTRY/$IMAGE:latest
+
+  deploy:
     runs-on: ubuntu-latest
-    needs: build-catalog-ingestion
+    needs: build
+    strategy:
+      matrix:
+        app:
+          - key: CATALOG_INGESTION
+          - key: CATALOG_TRANSFORMER
+          - key: PROMOTION_INGESTION
+          - key: PROMOTION_TRANSFORMER
+
     steps:
       - uses: actions/checkout@v4
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
+
       - name: Update ECS Service
-        run: |
-          aws ecs update-service \
-            --cluster my-cluster \
-            --service ${{ secrets.CATALOG_INGESTION_SERVICE }} \
-            --force-new-deployment \
-            --task-definition ${{ secrets.CATALOG_INGESTION_TASK_DEFINITION }}
-
-  # ===== CATALOG TRANSFORMER =====
-  build-catalog-transformer:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-      - name: Login to ECR
-        uses: aws-actions/amazon-ecr-login@v2
-      - name: Build & Push Image
-        working-directory: ./backend
         env:
-          REGISTRY: ${{ secrets.ECR_REGISTRY }}
-          IMAGE_TAG: ${{ github.sha }}
-        run: |
-          docker build -f ./jobs/product_catalog_transformer/Dockerfile -t $REGISTRY/product-catalog-transformer:$IMAGE_TAG .
-          docker push $REGISTRY/product-catalog-transformer:$IMAGE_TAG
-          docker tag $REGISTRY/product-catalog-transformer:$IMAGE_TAG $REGISTRY/product-catalog-transformer:latest
-          docker push $REGISTRY/product-catalog-transformer:latest
+          SERVICE: ${{ secrets[format('{0}_SERVICE', matrix.app.key)] }}
+          TASK: ${{ secrets[format('{0}_TASK_DEFINITION', matrix.app.key)] }}
 
-  deploy-catalog-transformer:
-    runs-on: ubuntu-latest
-    needs: build-catalog-transformer
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-      - name: Update ECS Service
         run: |
           aws ecs update-service \
             --cluster my-cluster \
-            --service ${{ secrets.CATALOG_TRANSFORMER_SERVICE }} \
+            --service "$SERVICE" \
             --force-new-deployment \
-            --task-definition ${{ secrets.CATALOG_TRANSFORMER_TASK_DEFINITION }}
-
-  # ===== PROMOTION INGESTION =====
-  build-promotion-ingestion:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-      - name: Login to ECR
-        uses: aws-actions/amazon-ecr-login@v2
-      - name: Build & Push Image
-        working-directory: ./backend
-        env:
-          REGISTRY: ${{ secrets.ECR_REGISTRY }}
-          IMAGE_TAG: ${{ github.sha }}
-        run: |
-          docker build -f ./jobs/product_promotion_ingestion/Dockerfile -t $REGISTRY/product-promotion-ingestion:$IMAGE_TAG .
-          docker push $REGISTRY/product-promotion-ingestion:$IMAGE_TAG
-          docker tag $REGISTRY/product-promotion-ingestion:$IMAGE_TAG $REGISTRY/-promotion-ingestion:latest
-          docker push $REGISTRY/product-promotion-ingestion:latest
-
-  deploy-promotion-ingestion:
-    runs-on: ubuntu-latest
-    needs: build-promotion-ingestion
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-      - name: Update ECS Service
-        run: |
-          aws ecs update-service \
-            --cluster my-cluster \
-            --service ${{ secrets.PROMOTION_INGESTION_SERVICE }} \
-            --force-new-deployment \
-            --task-definition ${{ secrets.PROMOTION_INGESTION_TASK_DEFINITION }}
-
-  # ===== PROMOTION TRANSFORMER =====
-  build-promotion-transformer:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-      - name: Login to ECR
-        uses: aws-actions/amazon-ecr-login@v2
-      - name: Build & Push Image
-        working-directory: ./backend
-        env:
-          REGISTRY: ${{ secrets.ECR_REGISTRY }}
-          IMAGE_TAG: ${{ github.sha }}
-        run: |
-          docker build -f ./jobs/product_promotion_transformer/Dockerfile -t $REGISTRY/product-promotion-transformer:$IMAGE_TAG .
-          docker push $REGISTRY/product-promotion-transformer:$IMAGE_TAG
-          docker tag $REGISTRY/product-promotion-transformer:$IMAGE_TAG $REGISTRY/product-promotion-transformer:latest
-          docker push $REGISTRY/product-promotion-transformer:latest
-
-  deploy-promotion-transformer:
-    runs-on: ubuntu-latest
-    needs: build-promotion-transformer
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-      - name: Update ECS Service
-        run: |
-          aws ecs update-service \
-            --cluster my-cluster \
-            --service ${{ secrets.PROMOTION_TRANSFORMER_SERVICE }} \
-            --force-new-deployment \
-            --task-definition ${{ secrets.PROMOTION_TRANSFORMER_TASK_DEFINITION }}
+            --task-definition "$TASK"
