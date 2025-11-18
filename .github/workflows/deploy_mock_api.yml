@@ -46,12 +46,12 @@ jobs:
           IMAGE_TAG: ${{ github.sha }}
         run: |
           docker build \
-            --cache-from $REGISTRY/miley-mock-api:latest \
-            -t $REGISTRY/miley-mock-api:$IMAGE_TAG .
-          docker push $REGISTRY/miley-mock-api:$IMAGE_TAG
-          docker tag $REGISTRY/miley-mock-api:$IMAGE_TAG $REGISTRY/miley-mock-api:latest
-          docker push $REGISTRY/miley-mock-api:latest
-          echo "image=$REGISTRY/miley-mock-api:$IMAGE_TAG" >> $GITHUB_OUTPUT
+            --cache-from $REGISTRY/mock-api:latest \
+            -t $REGISTRY/mock-api:$IMAGE_TAG .
+          docker push $REGISTRY/mock-api:$IMAGE_TAG
+          docker tag $REGISTRY/mock-api:$IMAGE_TAG $REGISTRY/mock-api:latest
+          docker push $REGISTRY/mock-api:latest
+          echo "image=$REGISTRY/mock-api:$IMAGE_TAG" >> $GITHUB_OUTPUT
         id: build-image
 
   deploy:
