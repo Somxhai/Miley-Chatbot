@@ -6,12 +6,8 @@ on:
       - main
       - feat/github-action
     paths:
-      - 'backend/src/**'
-      - 'backend/shared/**'
-      - 'backend/migration/**'
-      - 'backend/Cargo.toml'
-      - 'backend/Cargo.lock'
-      - '.github/workflows/deploy_backend.yml'
+      - 'mock_api/**'
+      - '.github/workflows/deploy_mock_api.yml'
   workflow_dispatch:
 
 env:
