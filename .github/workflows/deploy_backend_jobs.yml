@@ -44,7 +44,7 @@ jobs:
         run: |
           docker build -f ./jobs/product_catalog_ingestion/Dockerfile -t $REGISTRY/product-catalog-ingestion:$IMAGE_TAG .
           docker push $REGISTRY/product-catalog-ingestion:$IMAGE_TAG
-          docker tag $REGISTRY/product-catalog-ingestion:$IMAGE_TAG $REGISTRY/job-catalog-ingestion:latest
+          docker tag $REGISTRY/product-catalog-ingestion:$IMAGE_TAG $REGISTRY/product-catalog-ingestion:latest
           docker push $REGISTRY/product-catalog-ingestion:latest
 
   deploy-catalog-ingestion:
@@ -87,7 +87,7 @@ jobs:
         run: |
           docker build -f ./jobs/product_catalog_transformer/Dockerfile -t $REGISTRY/product-catalog-transformer:$IMAGE_TAG .
           docker push $REGISTRY/product-catalog-transformer:$IMAGE_TAG
-          docker tag $REGISTRY/product-catalog-transformer:$IMAGE_TAG $REGISTRY/job-catalog-transformer:latest
+          docker tag $REGISTRY/product-catalog-transformer:$IMAGE_TAG $REGISTRY/product-catalog-transformer:latest
           docker push $REGISTRY/product-catalog-transformer:latest
 
   deploy-catalog-transformer:
@@ -130,7 +130,7 @@ jobs:
         run: |
           docker build -f ./jobs/product_promotion_ingestion/Dockerfile -t $REGISTRY/product-promotion-ingestion:$IMAGE_TAG .
           docker push $REGISTRY/product-promotion-ingestion:$IMAGE_TAG
-          docker tag $REGISTRY/product-promotion-ingestion:$IMAGE_TAG $REGISTRY/job-promotion-ingestion:latest
+          docker tag $REGISTRY/product-promotion-ingestion:$IMAGE_TAG $REGISTRY/-promotion-ingestion:latest
           docker push $REGISTRY/product-promotion-ingestion:latest
 
   deploy-promotion-ingestion:
@@ -173,7 +173,7 @@ jobs:
         run: |
           docker build -f ./jobs/product_promotion_transformer/Dockerfile -t $REGISTRY/product-promotion-transformer:$IMAGE_TAG .
           docker push $REGISTRY/product-promotion-transformer:$IMAGE_TAG
-          docker tag $REGISTRY/product-promotion-transformer:$IMAGE_TAG $REGISTRY/job-promotion-transformer:latest
+          docker tag $REGISTRY/product-promotion-transformer:$IMAGE_TAG $REGISTRY/product-promotion-transformer:latest
           docker push $REGISTRY/product-promotion-transformer:latest
 
   deploy-promotion-transformer:
