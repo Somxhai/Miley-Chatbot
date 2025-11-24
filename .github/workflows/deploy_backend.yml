@@ -1,53 +1,40 @@
-name: Deploy Jobs
+name: Deploy Backend Service
 
 on:
   push:
-    branches: [main, feat/github-action]
+    branches:
+      - main
+      - feat/github-action
     paths:
-      - 'backend/jobs/**'
+      - 'backend/src/**'
       - 'backend/shared/**'
+      - 'backend/migration/**'
       - 'backend/Cargo.toml'
       - 'backend/Cargo.lock'
-      - '.github/workflows/deploy_backend_jobs.yml'
-  pull_request:
-    branches: [main]
+      - '.github/workflows/deploy_backend.yml'
   workflow_dispatch:
 
 env:
   AWS_REGION: ap-southeast-2
-  ECR_REGISTRY: ${{ secrets.ECR_REGISTRY }}
-  ECS_CLUSTER: ${{ secrets.ECS_CLUSTER }} # Assuming a fixed cluster name for registration/deployment
 
 jobs:
-  build-and-register:
+  build-and-push:
+    name: Build and Push Backend Docker Image
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        job:
-          # Note: The 'name' here is used for the ECR Repo name AND the Task Definition Family name.
-          - name: product-catalog-ingestion
-            path: product_catalog_ingestion
-            task_def_secret: CATALOG_INGESTION_TASK_DEFINITION
-            container_name: catalog-ingestion # Assuming this is the container name in your Task Def
-          
-          - name: product-catalog-transformer
-            path: product_catalog_transformer
-            task_def_secret: CATALOG_TRANSFORMER_TASK_DEFINITION
-            container_name: catalog-transformer
-          
-          - name: product-promotion-ingestion
-            path: product_promotion_ingestion
-            task_def_secret: PROMOTION_INGESTION_TASK_DEFINITION
-            container_name: promotion-ingestion
-          
-          - name: product-promotion-transformer
-            path: product_promotion_transformer
-            task_def_secret: PROMOTION_TRANSFORMER_TASK_DEFINITION
-            container_name: promotion-transformer
+    outputs:
+      image: ${{ steps.build-image.outputs.image }}
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Cache Docker layers
+        uses: actions/cache@v3
+        with:
+          path: /tmp/.buildx-cache
+          key: ${{ runner.os }}-docker-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-docker-
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -56,57 +43,65 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Login to ECR
+      - name: Login to Amazon ECR
         uses: aws-actions/amazon-ecr-login@v2
-        id: login-ecr # Add an ID if using 'if' checks
 
-      # --- BUILD AND PUSH (Adapted from your Service flow for ECR cache) ---
-      - name: Build and Push ${{ matrix.job.name }}
-        id: build-image
+      - name: Build and push Docker image
         working-directory: ./backend
         env:
-          IMAGE_REPO: ${{ matrix.job.name }}
+          REGISTRY: ${{ secrets.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          FULL_IMAGE="${{ env.ECR_REGISTRY }}/$IMAGE_REPO:$IMAGE_TAG"
-          LATEST_IMAGE="${{ env.ECR_REGISTRY }}/$IMAGE_REPO:latest"
-          
-          # Use LATEST image as cache source (from your working service flow)
+          # Build Docker image with cache
           docker build \
-            --cache-from $LATEST_IMAGE \
-            -f ./jobs/${{ matrix.job.path }}/Dockerfile \
-            -t $FULL_IMAGE .
+            --cache-from $REGISTRY/backend:latest \
+            -t $REGISTRY/backend:$IMAGE_TAG .
           
           # Push both SHA-tagged and latest images
-          docker push $FULL_IMAGE
-          docker tag $FULL_IMAGE $LATEST_IMAGE
-          docker push $LATEST_IMAGE
+          docker push $REGISTRY/backend:$IMAGE_TAG
+          docker tag $REGISTRY/backend:$IMAGE_TAG $REGISTRY/backend:latest
+          docker push $REGISTRY/backend:latest
           
-          # The output must be the full image URL
-          echo "image=$FULL_IMAGE" >> $GITHUB_OUTPUT
+          echo "✅ Image pushed: $REGISTRY/backend:$IMAGE_TAG"
+          echo "image=$REGISTRY/backend:$IMAGE_TAG" >> $GITHUB_OUTPUT
+        id: build-image
 
-      # --- TASK DEFINITION REGISTRATION (Adapted to use AWS Actions) ---
-      
+  deploy:
+    name: Deploy Backend to ECS
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    environment: ECS-Backend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
       - name: Download current task definition
         run: |
           aws ecs describe-task-definition \
-            --task-definition ${{ secrets[matrix.job.task_def_secret] }} \
+            --task-definition ${{ secrets.BACKEND_TASK_DEFINITION }} \
             --query taskDefinition \
             --output json > task-definition.json
 
-      - name: Render New Task Definition
+      - name: Update task definition with new image
         id: task-def
         uses: aws-actions/amazon-ecs-render-task-definition@v1
         with:
           task-definition: task-definition.json
-          container-name: ${{ matrix.job.container_name }}
-          image: ${{ steps.build-image.outputs.image }}
+          container-name: backend
+          image: ${{ needs.build-and-push.outputs.image }}
 
-      - name: Register Task Definition Revision
+      - name: Deploy updated task definition to ECS
         uses: aws-actions/amazon-ecs-deploy-task-definition@v1
         with:
           task-definition: ${{ steps.task-def.outputs.task-definition }}
-          cluster: ${{ env.ECS_CLUSTER }} 
-          # NOTE: The 'service' parameter is omitted. 
-          # Without 'service', this action registers a new Task Definition revision 
-          # without deploying it to a service, which is exactly what you need for EventBridge jobs.
+          service: ${{ secrets.BACKEND_SERVICE }}
+          cluster: ${{ secrets.ECS_CLUSTER }}
+          wait-for-service-stability: true
