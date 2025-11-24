@@ -137,8 +137,7 @@ resource "aws_ecs_task_definition" "product_promotion_transformer_task" {
           value = "s3://${aws_s3_bucket.app_data_lake.bucket}/product_promotion"
         },
         {
-          name  = "MOCK_API_URL"
-          value = "http://${aws_lb.main.dns_name}"
+          name = "DATABASE_URL", valueFrom = aws_ssm_parameter.database_url.arn
         }
       ]
 
@@ -193,8 +192,7 @@ resource "aws_ecs_task_definition" "product_catalog_transformer_task" {
           value = "s3://${aws_s3_bucket.app_data_lake.bucket}/product_catalog"
         },
         {
-          name  = "MOCK_API_URL"
-          value = "http://${aws_lb.main.dns_name}"
+          name = "DATABASE_URL", valueFrom = aws_ssm_parameter.database_url.arn
         }
       ]
     }
