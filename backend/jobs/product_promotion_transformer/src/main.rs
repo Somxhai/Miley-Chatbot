@@ -38,7 +38,9 @@ async fn main() -> Result<()> {
 
     info!("Reading from Delta Lake...");
 
-    let df = ctx.sql("SELECT * FROM product_promotion").await?;
+    let df = ctx
+        .sql("SELECT * FROM product_promotion WHERE ingest_date = CURRENT_DATE")
+        .await?;
     let mut stream = df.execute_stream().await?;
 
     let mut total_rows = 0;
@@ -139,15 +141,25 @@ async fn insert_into_postgres(pool: &PgPool, batch: &RecordBatch) -> Result<()> 
     }
 
     let schema = batch.schema();
-    let column_names: Vec<String> = schema.fields().iter().map(|f| f.name().clone()).collect();
 
-    // Build the INSERT query
+    // 1. สร้างตัวกรอง: เอาทุกคอลัมน์ "ยกเว้น" ingest_date
+    let mut target_indices: Vec<usize> = Vec::new();
+    let mut column_names: Vec<String> = Vec::new();
+
+    for (i, field) in schema.fields().iter().enumerate() {
+        if field.name() != "ingest_date" {
+            target_indices.push(i);
+            column_names.push(field.name().clone());
+        }
+    }
+
+    // 2. สร้าง SQL Query จาก column_names ที่กรองแล้ว
     let mut query = String::from("INSERT INTO product_promotion (");
     query.push_str(&column_names.join(", "));
     query.push_str(") VALUES ");
 
     let num_rows = batch.num_rows();
-    let num_cols = batch.num_columns();
+    let num_cols = column_names.len(); // ใช้จำนวนคอลัมน์ที่กรองแล้ว
 
     let mut param_index = 1;
 
@@ -157,12 +169,14 @@ async fn insert_into_postgres(pool: &PgPool, batch: &RecordBatch) -> Result<()> 
         }
         query.push('(');
 
-        for col_idx in 0..num_cols {
-            if col_idx > 0 {
+        // วนลูปตามคอลัมน์ที่กรองแล้ว เพื่อสร้าง placeholder ($1, $2, ...)
+        for (i, &batch_col_idx) in target_indices.iter().enumerate() {
+            if i > 0 {
                 query.push_str(", ");
             }
 
-            let column = batch.column(col_idx);
+            // ดึงข้อมูลจริงเพื่อเช็คว่าเป็น NULL หรือไม่
+            let column = batch.column(batch_col_idx);
 
             if column.is_null(row_idx) {
                 query.push_str("NULL");
@@ -175,7 +189,7 @@ async fn insert_into_postgres(pool: &PgPool, batch: &RecordBatch) -> Result<()> 
         query.push(')');
     }
 
-    // Add ON CONFLICT clause
+    // 3. เพิ่ม ON CONFLICT (ใช้ column_names ที่กรองแล้วเช่นกัน)
     query.push_str(" ON CONFLICT (promotion_id) DO UPDATE SET ");
     let update_columns: Vec<String> = column_names
         .iter()
@@ -184,13 +198,14 @@ async fn insert_into_postgres(pool: &PgPool, batch: &RecordBatch) -> Result<()> 
         .collect();
     query.push_str(&update_columns.join(", "));
 
-    // Build and execute query with proper type binding
+    // 4. Bind ค่าลงไปใน Query
     let mut sqlx_query = sqlx::query(&query);
 
     for row_idx in 0..num_rows {
-        for col_idx in 0..num_cols {
-            let column = batch.column(col_idx);
-            let column_name = &column_names[col_idx];
+        // สำคัญ: ต้องวนลูป bind ค่าตาม target_indices เท่านั้น
+        for (i, &batch_col_idx) in target_indices.iter().enumerate() {
+            let column = batch.column(batch_col_idx);
+            let column_name = &column_names[i];
 
             if !column.is_null(row_idx) {
                 sqlx_query = bind_value(sqlx_query, column, row_idx, column_name)?;
@@ -198,6 +213,7 @@ async fn insert_into_postgres(pool: &PgPool, batch: &RecordBatch) -> Result<()> 
         }
     }
 
+    // Execute
     sqlx_query.execute(pool).await?;
 
     Ok(())

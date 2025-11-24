@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use crate::model::Promotion;
-use chrono::{NaiveDateTime, TimeZone, Utc};
+use chrono::{NaiveDate, NaiveDateTime, TimeZone, Utc};
 use deltalake::arrow::{
-    array::RecordBatch,
+    array::{Date32Array, RecordBatch},
     datatypes::{DataType, Field, Schema, TimeUnit},
 };
 
@@ -103,6 +103,10 @@ pub fn build_arrow_from_promos(
             .collect::<Vec<_>>(),
     )
     .with_timezone("UTC");
+    let epoch = NaiveDate::from_ymd_opt(1970, 1, 1).unwrap();
+    let today = Utc::now().date_naive();
+    let days_since_epoch = (today - epoch).num_days() as i32;
+    let ingest_date_array = Date32Array::from(vec![days_since_epoch; promos.len()]);
 
     // Build RecordBatch
     let batch = RecordBatch::try_new(
@@ -121,6 +125,7 @@ pub fn build_arrow_from_promos(
             Arc::new(landing_url_array),  // landing_url
             Arc::new(is_active_array),    // is_active
             Arc::new(created_at_array),   // created_at
+            Arc::new(ingest_date_array),
         ],
     )?;
 
@@ -154,5 +159,6 @@ pub fn build_schema() -> Arc<Schema> {
             DataType::Timestamp(TimeUnit::Microsecond, Some("UTC".into())),
             false,
         ),
+        Field::new("ingest_date", DataType::Date32, false),
     ]))
 }

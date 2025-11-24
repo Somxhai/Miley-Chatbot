@@ -44,7 +44,12 @@ async fn main() -> Result<()> {
         batch.num_rows(),
         s3_uri
     );
-    writer.write(vec![batch]).await?;
+    writer
+        .write(vec![batch])
+        .with_save_mode(deltalake::protocol::SaveMode::Append)
+        .with_schema_mode(deltalake::operations::write::SchemaMode::Merge)
+        .with_partition_columns(vec!["ingest_date".to_string()])
+        .await?;
     info!("Successfully wrote {} promotions", result.valid_count);
 
     write_report(&result, s3_uri).await?;
