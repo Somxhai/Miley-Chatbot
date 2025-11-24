@@ -16,6 +16,8 @@ on:
 
 env:
   AWS_REGION: ap-southeast-2
+  ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+
 
 jobs:
   build-and-push:
@@ -49,7 +51,7 @@ jobs:
       - name: Build and push Docker image
         working-directory: ./backend
         env:
-          REGISTRY: ${{ secrets.ECR_REGISTRY }}
+          REGISTRY: ${{ env.ECR_REGISTRY }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
           # Build Docker image with cache
