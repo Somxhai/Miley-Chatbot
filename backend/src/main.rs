@@ -49,6 +49,6 @@ async fn main() -> eyre::Result<()> {
     Ok(())
 }
 
-fn health() -> String {
+async fn health() -> String {
     "HEALTH OK".to_string()
 }
