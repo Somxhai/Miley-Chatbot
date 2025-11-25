@@ -1,6 +1,6 @@
 use migration::{Migrator, MigratorTrait};
 
-use axum::Router;
+use axum::{Router, routing::get};
 use tracing::info;
 
 use crate::{
@@ -31,6 +31,7 @@ async fn main() -> eyre::Result<()> {
     Migrator::up(&app_state.db, None).await?;
 
     let app = Router::new()
+        .route("/", get(health))
         .nest("/product", product_routes())
         .nest("/promotion", promotion_routes())
         .nest("/metric", dashboard_routes())
@@ -46,4 +47,8 @@ async fn main() -> eyre::Result<()> {
     axum::serve(listener, app).await.unwrap();
     info!("Server listening on http://0.0.0.0:3000");
     Ok(())
+}
+
+fn health() -> String {
+    "HEALTH OK".to_string()
 }
