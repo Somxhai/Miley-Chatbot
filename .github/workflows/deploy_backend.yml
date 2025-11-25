@@ -16,27 +16,19 @@ on:
 
 env:
   AWS_REGION: ap-southeast-2
+  # ดึงค่าจาก GitHub Variables มาใส่ env ของ Workflow
   ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
-
 
 jobs:
   build-and-push:
     name: Build and Push Backend Docker Image
     runs-on: ubuntu-latest
-    outputs:
-      image: ${{ steps.build-image.outputs.image }}
+    # Timeout กันค้าง (เผื่อ QEMU ช้า)
+    timeout-minutes: 120
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
-
-      - name: Cache Docker layers
-        uses: actions/cache@v3
-        with:
-          path: /tmp/.buildx-cache
-          key: ${{ runner.os }}-docker-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-docker-
+        uses: actions/checkout@v4
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -48,25 +40,25 @@ jobs:
       - name: Login to Amazon ECR
         uses: aws-actions/amazon-ecr-login@v2
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
       - name: Build and push Docker image
-        working-directory: ./backend
-        env:
-          REGISTRY: ${{ env.ECR_REGISTRY }}
-          IMAGE_TAG: ${{ github.sha }}
-        run: |
-          # Build Docker image with cache
-          docker build \
-            --cache-from $REGISTRY/backend:latest \
-            -t $REGISTRY/backend:$IMAGE_TAG .
-          
-          # Push both SHA-tagged and latest images
-          docker push $REGISTRY/backend:$IMAGE_TAG
-          docker tag $REGISTRY/backend:$IMAGE_TAG $REGISTRY/backend:latest
-          docker push $REGISTRY/backend:latest
-          
-          echo "✅ Image pushed: $REGISTRY/backend:$IMAGE_TAG"
-          echo "image=$REGISTRY/backend:$IMAGE_TAG" >> $GITHUB_OUTPUT
-        id: build-image
+        uses: docker/build-push-action@v6
+        with:
+          # Context ชี้ไปที่ backend (เพื่อให้เจอ shared/)
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          # สำคัญมาก: ระบุ arm64 ให้ตรงกับ ECS Fargate
+          platforms: linux/arm64
+          tags: |
+            ${{ env.ECR_REGISTRY }}/backend:${{ github.sha }}
+            ${{ env.ECR_REGISTRY }}/backend:latest
+          provenance: false
+          # Cache เพื่อความเร็ว
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   deploy:
     name: Deploy Backend to ECS
@@ -75,9 +67,6 @@ jobs:
     environment: ECS-Backend
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
-
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -98,7 +87,8 @@ jobs:
         with:
           task-definition: task-definition.json
           container-name: backend
-          image: ${{ needs.build-and-push.outputs.image }}
+          # ระบุชื่อ Image ตรงๆ โดยใช้ตัวแปรที่มีอยู่แล้ว
+          image: ${{ env.ECR_REGISTRY }}/backend:${{ github.sha }}
 
       - name: Deploy updated task definition to ECS
         uses: aws-actions/amazon-ecs-deploy-task-definition@v1
